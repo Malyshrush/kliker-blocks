@@ -5,9 +5,9 @@ namespace KlikerBlocks;
 
 internal sealed class ScreenshotEditorForm : Form
 {
-    internal enum DrawingTool { Selection, Pen, Line, Arrow, DoubleArrow, PolylineArrow, CurveArrow, Rectangle, Ellipse, Text, Star, Heart, Triangle, Diamond, Polyline, Curve, Redact }
-    internal sealed record Mark(DrawingTool Tool, Color Color, float Width, Point[] Points, string Text = "", Color FillColor = default);
-    private enum DragMode { None, Move, Left, Right, Top, Bottom, TopLeft, TopRight, BottomLeft, BottomRight, Draw }
+    internal enum DrawingTool { Selection, CopyRegion, Pen, Line, Arrow, DoubleArrow, PolylineArrow, CurveArrow, Rectangle, Ellipse, Text, Star, Heart, Triangle, Diamond, Polyline, Curve, Redact }
+    internal sealed record Mark(DrawingTool Tool, Color Color, float Width, Point[] Points, string Text = "", Color FillColor = default, float CornerRadius = 0);
+    private enum DragMode { None, CopyRegion, Move, Left, Right, Top, Bottom, TopLeft, TopRight, BottomLeft, BottomRight, Draw }
 
     private static string L(string ru, string en) => UiLanguage.Code == "ru" ? ru : en;
     private readonly Bitmap _background;
@@ -20,6 +20,8 @@ internal sealed class ScreenshotEditorForm : Form
     private readonly List<ContextMenuStrip> _toolMenus = [];
     private readonly FlowLayoutPanel _toolbar;
     private readonly FlowLayoutPanel _actions;
+    private readonly Button _copyRegionButton;
+    private Rectangle? _copyRegion;
     private readonly ToolTip _tips = new();
     private readonly Label _pathHint = new() { AutoSize = true, ForeColor = Color.White, Margin = new Padding(4, 5, 4, 3) };
     internal Func<bool> ShiftPressed = () => (ModifierKeys & Keys.Shift) != 0 || NativeMouse.IsKeyDown(0x10);
@@ -28,6 +30,7 @@ internal sealed class ScreenshotEditorForm : Form
     private DrawingTool _tool;
     private Color _color = Color.Red;
     private Color _fillColor = Color.Yellow;
+    private readonly NumericUpDown _cornerRadius = new() { Minimum = 0, Maximum = 100, Value = 0, Width = 48 };
     private readonly NumericUpDown _fillOpacity = new() { Minimum = 0, Maximum = 100, Value = 0, Width = 48 };
     private Color CurrentFill => Color.FromArgb((int)_fillOpacity.Value * 255 / 100, _fillColor);
     private TextBox? _inlineText;
@@ -45,6 +48,8 @@ internal sealed class ScreenshotEditorForm : Form
 
     internal Rectangle SelectedArea => new(_selection.X + _desktop.X, _selection.Y + _desktop.Y, _selection.Width, _selection.Height);
     internal IReadOnlyList<Mark> Marks => _marks;
+    internal Rectangle? CopyRegion => _copyRegion;
+    internal Action<Image> ClipboardWriter = image => Clipboard.SetImage(image);
 
     internal ScreenshotEditorForm(Bitmap background, Rectangle desktop, Rectangle selection, string shape)
     {
@@ -75,7 +80,15 @@ internal sealed class ScreenshotEditorForm : Form
         };
         Controls.Add(_toolbar);
         Controls.Add(_actions);
+        _copyRegionButton = Button("⧉", L("Копировать выбранную область", "Copy selected area"), (sender, _) =>
+        {
+            if (CopyCurrentImage() && sender is Control control && control.IsHandleCreated)
+                _tips.Show(L("Область скопирована", "Area copied"), control, 0, control.Height, 1800);
+        }, background: Color.LightSkyBlue);
+        _copyRegionButton.Visible = false;
+        Controls.Add(_copyRegionButton);
         AddTool("↖", L("Переместить область и изменить границы", "Move selection and resize its edges"), DrawingTool.Selection);
+        AddTool("▧", L("Выбрать область для копирования", "Select an area to copy"), DrawingTool.CopyRegion);
         AddTool("✎", L("Карандаш", "Pen"), DrawingTool.Pen);
         AddToolMenu("╱", L("Линии", "Lines"),
             (DrawingTool.Line, "╱", L("Прямая линия", "Straight line")),
@@ -121,6 +134,13 @@ internal sealed class ScreenshotEditorForm : Form
         _fillOpacity.AccessibleName = L("Непрозрачность заливки, %", "Fill opacity, %");
         _tips.SetToolTip(_fillOpacity, _fillOpacity.AccessibleName);
         _toolbar.Controls.Add(_fillOpacity);
+        var radiusLabel = new Label { Text = "⌒", ForeColor = Color.White, AutoSize = true, Margin = new Padding(3, 9, 0, 0) };
+        _tips.SetToolTip(radiusLabel, L("Радиус скругления углов, пиксели", "Corner rounding radius, pixels"));
+        _toolbar.Controls.Add(radiusLabel);
+        _cornerRadius.Margin = new Padding(3, 7, 5, 3);
+        _cornerRadius.AccessibleName = L("Радиус скругления углов, пиксели", "Corner rounding radius, pixels");
+        _tips.SetToolTip(_cornerRadius, _cornerRadius.AccessibleName);
+        _toolbar.Controls.Add(_cornerRadius);
         _width.Margin = new Padding(3, 7, 5, 3);
         _tips.SetToolTip(_width, L("Толщина линии и размер текста", "Line width and text size"));
         _toolbar.Controls.Add(_width);
@@ -128,7 +148,7 @@ internal sealed class ScreenshotEditorForm : Form
         {
             CommitInlineText();
             FinishPath();
-            if (_marks.Count > 0) { _marks.RemoveAt(_marks.Count - 1); Invalidate(); }
+            UndoLast();
         }, background: Color.PeachPuff));
         _actions.Controls.Add(Button("⇅", L("Переместить панель инструментов", "Move the toolbar"), (_, _) =>
         {
@@ -137,6 +157,11 @@ internal sealed class ScreenshotEditorForm : Form
                 ? screen.Bottom - _toolbar.Height : screen.Top;
         }, background: Color.LightCyan));
         _actions.Controls.Add(Button("📌", L("Открыть снимок как заметку поверх окон", "Open screenshot as a note above other windows"), (_, _) => { CommitInlineText(); FinishPath(); DialogResult = DialogResult.Retry; Close(); }, background: Color.Thistle));
+        _actions.Controls.Add(Button("⧉", L("Копировать изображение", "Copy image"), (sender, _) =>
+        {
+            if (CopyCurrentImage() && sender is Control control && control.IsHandleCreated)
+                _tips.Show(L("Изображение скопировано", "Image copied"), control, 0, control.Height, 1800);
+        }, background: Color.LightSkyBlue));
         _actions.Controls.Add(Button("💾", L("Сохранить снимок", "Save screenshot"), (_, _) => { CommitInlineText(); FinishPath(); DialogResult = DialogResult.OK; Close(); }, background: Color.PaleGreen));
         _actions.Controls.Add(Button("✕", L("Отменить снимок (Esc)", "Cancel screenshot (Esc)"), (_, _) => { DialogResult = DialogResult.Cancel; Close(); }, background: Color.MistyRose));
         _toolbar.SetFlowBreak(_width, true);
@@ -260,6 +285,29 @@ internal sealed class ScreenshotEditorForm : Form
         _actions.BringToFront();
     }
 
+    internal void UndoLast()
+    {
+        if (_copyRegion is not null) { ClearCopyRegion(); return; }
+        if (_marks.Count > 0) { _marks.RemoveAt(_marks.Count - 1); Invalidate(); }
+    }
+
+    private void ClearCopyRegion()
+    {
+        _copyRegion = null;
+        _copyRegionButton.Visible = false;
+        Invalidate();
+    }
+
+    private void PositionCopyRegionButton()
+    {
+        if (_copyRegion is not Rectangle region || region.Width < 2 || region.Height < 2) { _copyRegionButton.Visible = false; return; }
+        var x = Math.Clamp(region.Right + 4, 0, Math.Max(0, ClientSize.Width - _copyRegionButton.Width));
+        var y = Math.Clamp(region.Bottom - _copyRegionButton.Height, 0, Math.Max(0, ClientSize.Height - _copyRegionButton.Height));
+        _copyRegionButton.Location = new Point(x, y);
+        _copyRegionButton.Visible = true;
+        _copyRegionButton.BringToFront();
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
@@ -274,8 +322,9 @@ internal sealed class ScreenshotEditorForm : Form
             if (e.KeyCode == Keys.Enter) { FinishPath(); e.SuppressKeyPress = true; return; }
             if (e.KeyCode == Keys.Escape) { _pathPoints.Clear(); Invalidate(); e.SuppressKeyPress = true; return; }
         }
+        if (e.KeyCode == Keys.Escape && _copyRegion is not null) { ClearCopyRegion(); e.Handled = true; return; }
         if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.Cancel; Close(); e.Handled = true; }
-        if (e.Control && e.KeyCode == Keys.Z && _marks.Count > 0) { _marks.RemoveAt(_marks.Count - 1); Invalidate(); e.Handled = true; }
+        if (e.Control && e.KeyCode == Keys.Z) { UndoLast(); e.Handled = true; }
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -284,6 +333,8 @@ internal sealed class ScreenshotEditorForm : Form
         if (_inlineText is not null && keyData == Keys.Escape) { CommitInlineText(false); return true; }
         if (_pathPoints.Count > 0 && keyData == Keys.Enter) { FinishPath(); return true; }
         if (_pathPoints.Count > 0 && keyData == Keys.Escape) { _pathPoints.Clear(); Invalidate(); return true; }
+        if (keyData == Keys.Escape && _copyRegion is not null) { ClearCopyRegion(); return true; }
+        if (_inlineText is null && keyData == (Keys.Control | Keys.Z)) { UndoLast(); return true; }
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
@@ -327,7 +378,18 @@ internal sealed class ScreenshotEditorForm : Form
             BeginInlineText(e.Location);
             return;
         }
+        if (_tool == DrawingTool.CopyRegion)
+        {
+            if (!_selection.Contains(e.Location)) return;
+            _drag = DragMode.CopyRegion;
+            _dragStart = e.Location;
+            _copyRegion = Rectangle.Empty;
+            _copyRegionButton.Visible = false;
+            Capture = true;
+            return;
+        }
         _drag = _tool == DrawingTool.Selection ? Hit(e.Location) : _selection.Contains(e.Location) ? DragMode.Draw : DragMode.None;
+        if (_tool == DrawingTool.Selection && _drag != DragMode.None && _copyRegion is not null) ClearCopyRegion();
         if (_drag == DragMode.None) return;
         _dragStart = e.Location;
         _dragBounds = _selection;
@@ -409,7 +471,12 @@ internal sealed class ScreenshotEditorForm : Form
             return;
         }
         var point = new Point(Math.Clamp(e.X, 0, ClientSize.Width), Math.Clamp(e.Y, 0, ClientSize.Height));
-        if (_drag == DragMode.Draw)
+        if (_drag == DragMode.CopyRegion)
+        {
+            var end = new Point(Math.Clamp(point.X, _selection.Left, _selection.Right), Math.Clamp(point.Y, _selection.Top, _selection.Bottom));
+            _copyRegion = Rectangle.FromLTRB(Math.Min(_dragStart.X, end.X), Math.Min(_dragStart.Y, end.Y), Math.Max(_dragStart.X, end.X), Math.Max(_dragStart.Y, end.Y));
+        }
+        else if (_drag == DragMode.Draw)
         {
             if (_tool is DrawingTool.Rectangle or DrawingTool.Ellipse or DrawingTool.Star or DrawingTool.Heart or DrawingTool.Triangle or DrawingTool.Diamond)
             {
@@ -438,11 +505,16 @@ internal sealed class ScreenshotEditorForm : Form
         if (_drag == DragMode.None) return;
         bool preserveConstraint = _shapeConstrained;
         OnMouseMove(e);
+        if (_drag == DragMode.CopyRegion)
+        {
+            if (_copyRegion is not Rectangle region || region.Width < 2 || region.Height < 2) ClearCopyRegion();
+            _drag = DragMode.None; Capture = false; PositionCopyRegionButton(); Invalidate(); return;
+        }
         if (_drag == DragMode.Draw && preserveConstraint && _drawing.Count >= 2 &&
             _tool is DrawingTool.Rectangle or DrawingTool.Ellipse or DrawingTool.Star or DrawingTool.Heart or DrawingTool.Triangle or DrawingTool.Diamond)
             _drawing[1] = ConstrainShape(_dragStart, _drawing[1], true);
         if (_drag == DragMode.Draw && _drawing.Count >= 2 && _drawing.Any(point => point != _drawing[0]))
-            _marks.Add(new Mark(_tool, _color, (float)_width.Value, _drawing.ToArray(), FillColor: CurrentFill));
+            _marks.Add(new Mark(_tool, _color, (float)_width.Value, _drawing.ToArray(), FillColor: CurrentFill, CornerRadius: (float)_cornerRadius.Value));
         _drawing.Clear(); _drag = DragMode.None; Capture = false;
         PositionToolbars(); Invalidate();
     }
@@ -500,12 +572,19 @@ internal sealed class ScreenshotEditorForm : Form
         var state = g.Save();
         if (_shape == "Круг") g.SetClip(circle); else g.SetClip(_selection);
         foreach (var mark in _marks) DrawMark(g, mark);
+        if (_copyRegion is Rectangle selectedCopyRegion && selectedCopyRegion.Width > 0 && selectedCopyRegion.Height > 0)
+        {
+            using var highlight = new SolidBrush(Color.FromArgb(38, Color.DeepSkyBlue));
+            using var dashed = new Pen(Color.DeepSkyBlue, 2) { DashStyle = DashStyle.Dash };
+            g.FillRectangle(highlight, selectedCopyRegion);
+            g.DrawRectangle(dashed, selectedCopyRegion);
+        }
         if (_pathPoints.Count > 0)
         {
             var preview = _pathPoints.Append(_pathHover).ToArray();
             if (preview.Length >= 2) DrawMark(g, new Mark(_pathTool, _pathColor, _pathWidth, preview));
         }
-        if (_drag == DragMode.Draw && _drawing.Count >= 2) DrawMark(g, new Mark(_tool, _color, (float)_width.Value, _drawing.ToArray(), FillColor: CurrentFill));
+        if (_drag == DragMode.Draw && _drawing.Count >= 2) DrawMark(g, new Mark(_tool, _color, (float)_width.Value, _drawing.ToArray(), FillColor: CurrentFill, CornerRadius: (float)_cornerRadius.Value));
         g.Restore(state);
         using var border = new Pen(Color.DeepSkyBlue, 2);
         if (_shape == "Круг") g.DrawEllipse(border, _selection); else g.DrawRectangle(border, _selection);
@@ -548,7 +627,11 @@ internal sealed class ScreenshotEditorForm : Form
                 using (var cover = new SolidBrush(Color.FromArgb(255, mark.Color))) g.FillRectangle(cover, bounds);
                 break;
             case DrawingTool.Rectangle:
-                if (bounds.Width > 0 && bounds.Height > 0) { g.FillRectangle(fill, bounds); g.DrawRectangle(pen, bounds); }
+                if (bounds.Width > 0 && bounds.Height > 0)
+                {
+                    using var path = ShapePath(mark.Tool, bounds, mark.CornerRadius);
+                    g.FillPath(fill, path); g.DrawPath(pen, path);
+                }
                 break;
             case DrawingTool.Ellipse:
                 if (bounds.Width > 0 && bounds.Height > 0) { g.FillEllipse(fill, bounds); g.DrawEllipse(pen, bounds); }
@@ -573,7 +656,7 @@ internal sealed class ScreenshotEditorForm : Form
             case DrawingTool.Diamond:
                 if (bounds.Width > 0 && bounds.Height > 0)
                 {
-                    using var path = ShapePath(mark.Tool, bounds);
+                    using var path = ShapePath(mark.Tool, bounds, mark.CornerRadius);
                     g.FillPath(fill, path);
                     g.DrawPath(pen, path);
                 }
@@ -581,7 +664,7 @@ internal sealed class ScreenshotEditorForm : Form
         }
     }
 
-    private static GraphicsPath ShapePath(DrawingTool tool, Rectangle r)
+    internal static GraphicsPath ShapePath(DrawingTool tool, Rectangle r, float cornerRadius = 0)
     {
         var path = new GraphicsPath();
         float cx = r.Left + r.Width / 2f, cy = r.Top + r.Height / 2f;
@@ -595,22 +678,98 @@ internal sealed class ScreenshotEditorForm : Form
                 points[i] = new PointF(cx + (float)Math.Cos(angle) * r.Width / 2 * radius,
                     cy + (float)Math.Sin(angle) * r.Height / 2 * radius);
             }
-            path.AddPolygon(points);
+            AddRoundedPolygon(path, points, cornerRadius);
         }
         else if (tool == DrawingTool.Heart)
         {
-            path.StartFigure();
-            path.AddBezier(cx, r.Top + r.Height * .25f, r.Left + r.Width * .05f, r.Top - r.Height * .15f,
-                r.Left - r.Width * .15f, r.Top + r.Height * .5f, cx, r.Bottom);
-            path.AddBezier(cx, r.Bottom, r.Right + r.Width * .15f, r.Top + r.Height * .5f,
-                r.Right - r.Width * .05f, r.Top - r.Height * .15f, cx, r.Top + r.Height * .25f);
+            PointF top = new(cx, r.Top + r.Height * .25f), bottom = new(cx, r.Bottom);
+            PointF[] left = [top, new(r.Left + r.Width * .05f, r.Top - r.Height * .15f),
+                new(r.Left - r.Width * .15f, r.Top + r.Height * .5f), bottom];
+            PointF[] right = [bottom, new(r.Right + r.Width * .15f, r.Top + r.Height * .5f),
+                new(r.Right - r.Width * .05f, r.Top - r.Height * .15f), top];
+            if (cornerRadius <= 0)
+            {
+                path.AddBezier(left[0], left[1], left[2], left[3]);
+                path.AddBezier(right[0], right[1], right[2], right[3]);
+            }
+            else
+            {
+                var t = Math.Clamp(cornerRadius / Math.Max(1f, Math.Min(r.Width, r.Height)), 0, .24f);
+                var l = SliceBezier(left, t, 1 - t); var rr = SliceBezier(right, t, 1 - t);
+                path.AddBezier(l[0], l[1], l[2], l[3]);
+                AddQuadratic(path, l[3], bottom, rr[0]);
+                path.AddBezier(rr[0], rr[1], rr[2], rr[3]);
+                AddQuadratic(path, rr[3], top, l[0]);
+            }
             path.CloseFigure();
         }
         else if (tool == DrawingTool.Triangle)
-            path.AddPolygon([new PointF(cx, r.Top), new PointF(r.Right, r.Bottom), new PointF(r.Left, r.Bottom)]);
+            AddRoundedPolygon(path, [new PointF(cx, r.Top), new PointF(r.Right, r.Bottom), new PointF(r.Left, r.Bottom)], cornerRadius);
+        else if (tool == DrawingTool.Rectangle)
+            AddRoundedPolygon(path, [new PointF(r.Left, r.Top), new PointF(r.Right, r.Top), new PointF(r.Right, r.Bottom), new PointF(r.Left, r.Bottom)], cornerRadius);
         else
-            path.AddPolygon([new PointF(cx, r.Top), new PointF(r.Right, cy), new PointF(cx, r.Bottom), new PointF(r.Left, cy)]);
+            AddRoundedPolygon(path, [new PointF(cx, r.Top), new PointF(r.Right, cy), new PointF(cx, r.Bottom), new PointF(r.Left, cy)], cornerRadius);
         return path;
+    }
+
+    private static PointF Lerp(PointF a, PointF b, float t) => new(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t);
+    private static void AddQuadratic(GraphicsPath path, PointF start, PointF control, PointF end) =>
+        path.AddBezier(start, Lerp(start, control, 2f / 3), Lerp(end, control, 2f / 3), end);
+    private static void AddRoundedPolygon(GraphicsPath path, PointF[] points, float radius)
+    {
+        if (radius <= 0) { path.AddPolygon(points); return; }
+        var entries = new PointF[points.Length]; var exits = new PointF[points.Length];
+        for (var i = 0; i < points.Length; i++)
+        {
+            var vertex = points[i]; var before = points[(i + points.Length - 1) % points.Length]; var after = points[(i + 1) % points.Length];
+            float beforeLength = MathF.Sqrt(MathF.Pow(before.X - vertex.X, 2) + MathF.Pow(before.Y - vertex.Y, 2));
+            float afterLength = MathF.Sqrt(MathF.Pow(after.X - vertex.X, 2) + MathF.Pow(after.Y - vertex.Y, 2));
+            entries[i] = Lerp(vertex, before, Math.Min(.45f, radius / Math.Max(1, beforeLength)));
+            exits[i] = Lerp(vertex, after, Math.Min(.45f, radius / Math.Max(1, afterLength)));
+        }
+        path.StartFigure();
+        for (var i = 0; i < points.Length; i++)
+        {
+            if (i > 0) path.AddLine(exits[i - 1], entries[i]);
+            AddQuadratic(path, entries[i], points[i], exits[i]);
+        }
+        path.AddLine(exits[^1], entries[0]); path.CloseFigure();
+    }
+    private static PointF[] SliceBezier(PointF[] p, float start, float end)
+    {
+        static (PointF[] Left, PointF[] Right) Split(PointF[] c, float t)
+        {
+            var a = Lerp(c[0], c[1], t); var b = Lerp(c[1], c[2], t); var d = Lerp(c[2], c[3], t);
+            var e = Lerp(a, b, t); var f = Lerp(b, d, t); var m = Lerp(e, f, t);
+            return ([c[0], a, e, m], [m, f, d, c[3]]);
+        }
+        var left = Split(p, end).Left;
+        return Split(left, end == 0 ? 0 : start / end).Right;
+    }
+
+    internal bool CopyCurrentImage()
+    {
+        try
+        {
+            CommitInlineText();
+            FinishPath();
+            using var image = RenderImage();
+            if (_copyRegion is Rectangle region)
+            {
+                var crop = Rectangle.Intersect(new Rectangle(region.X - _selection.X, region.Y - _selection.Y, region.Width, region.Height), new Rectangle(Point.Empty, image.Size));
+                if (crop.Width < 1 || crop.Height < 1) throw new InvalidOperationException();
+                using var selected = image.Clone(crop, PixelFormat.Format32bppArgb);
+                ClipboardWriter(selected);
+            }
+            else ClipboardWriter(image);
+            return true;
+        }
+        catch (Exception error) when (error is System.Runtime.InteropServices.ExternalException or InvalidOperationException)
+        {
+            MessageBox.Show(this, L("Не удалось скопировать изображение в буфер обмена.", "Could not copy the image to the clipboard."),
+                L("Буфер обмена", "Clipboard"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
     }
 
     internal Bitmap RenderImage()

@@ -1,5 +1,5 @@
-#define AppVersion "1.3.2"
-#define AppVersionCompact "132"
+#define AppVersion "1.3.4"
+#define AppVersionCompact "134"
 #define AppName "Kliker Blocks"
 #ifndef CandidateSuffix
   #define CandidateSuffix ""
@@ -112,4 +112,5 @@ begin
   if (CurStep = ssPostInstall) and WizardIsTaskSelected('taskbartip') then
     MsgBox(ExpandConstant('{cm:TaskbarInstructions}'), mbInformation, MB_OK);
 end;
+
 

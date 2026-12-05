@@ -250,6 +250,7 @@ internal sealed class MainForm : Form
         settingsMenu.DropDownItems.Add(mouseMenu);
         settingsMenu.DropDownItems.Add(languagesMenu);
         AddMenuItem(settingsMenu, "Telegram Bot API…", (_, _) => ConfigureTelegramBot());
+        AddMenuItem(settingsMenu, "Telegram Личное…", (_, _) => { using var dialog = new TelegramPersonalSettingsForm(); dialog.ShowDialog(this); });
         menu.Items.AddRange([fileMenu, editorMenu, blocksMenu, CreateGraphLibraryMenu(), scenarioMenu, toolsMenu, settingsMenu, helpMenu]);
         foreach (ToolStripMenuItem item in menu.Items)
         {
@@ -732,7 +733,7 @@ internal sealed class MainForm : Form
         "IfExpression" or "IfNot" or "IfAnd" or "IfOr" or "IfOnly" => "Условия «Если» и поиск",
         "IfMoved" or "IfPixel" or "WaitPixel" or "IfKeyDown" or "FindColor" or "FindImage" or "BufferFindColor" or "BufferFindImage" or "IfWindow" => "Условия «Если» и поиск",
         "WatchCursor" or "MoveCursor" or "MoveRelative" or "Click" or "MouseButton" or "Wheel" or "Key" or "KeyState" or "VirtualKey" or "TypeText" or "ClipboardSet" or "InputGroup" => "Мышь и клавиатура",
-        "CountTextChars" or "CountFileChars" or "EditFileLine" or "EditFileText" or "ClipboardGet" or "ExtractText" or "TextFile" or "TextFileArray" or "CsvTable" or "ExcelTable" or "PdfText" or "FileQueue" or "Checkpoint" or "IniFile" or "DirectoryList" or "HttpGet" or "HttpPost" or "TelegramSend" or "JsonValue" or
+        "CountTextChars" or "CountFileChars" or "EditFileLine" or "EditFileText" or "ClipboardGet" or "ExtractText" or "TextFile" or "TextFileArray" or "CsvTable" or "ExcelTable" or "PdfText" or "FileQueue" or "Checkpoint" or "IniFile" or "DirectoryList" or "HttpGet" or "HttpPost" or "TelegramSend" or "TelegramPersonal" or "TelegramBusiness" or "JsonValue" or
         "TranslateText" or "DetectLanguage" or "LanguagePair" or "TranslateArray" => "Данные и файлы",
         "Screenshot" or "Note" or "ReadBarcode" or "OcrImage" or "WaitScreenText" or "BufferCapture" or "BufferPixel" or "BufferCount" or "BufferHash" or "BufferReplace" or "BufferScanColor" or "BufferScanImage" or "BufferSave" or "MoveFound" or "ActivateWindow" or "MoveWindow" or "WindowFind" or "WindowInfo" or "WindowAction" or "ElementAtPoint" or "ElementInfo" or "ElementSetText" or "UiWait" or "UiAction" or "MessageSend" or "MessageReceive" => "Экран и окна",
         _ => "Внешние программы"
@@ -1021,6 +1022,7 @@ internal sealed class MainForm : Form
     {
         using var dialog = new TelegramSettingsForm();
         dialog.ShowDialog(this);
+        if (_selected is { Kind: "TelegramSend" or "TelegramBusiness" }) ShowProperties(_selected);
     }
 
     private void ToggleAutostart()
@@ -2135,6 +2137,23 @@ internal sealed class MainForm : Form
                     _graph.Invalidate();
                 };
                 _fields.Controls.Add(number);
+                continue;
+            }
+            if (node.Kind is "TelegramSend" or "TelegramBusiness" && field.Key == "BotName")
+            {
+                var botCombo = new ComboBox { Width = 250, DropDownStyle = ComboBoxStyle.DropDownList };
+                var items = new List<LocalizedOption> { new("", UiLanguage.T("Выберите бота")) };
+                try
+                {
+                    foreach (var name in TelegramBotProfiles.Names()) items.Add(new LocalizedOption(name, name == TelegramBotProfiles.LegacyName ? UiLanguage.T(name) : name));
+                }
+                catch (InvalidOperationException error) { _fields.Controls.Add(new Label { Text = error.Message, Width = 250, Height = 54, ForeColor = Color.DarkRed }); }
+                var saved = node.Value("BotName");
+                if (saved.Length > 0 && !items.Any(item => item.Value == saved)) items.Add(new LocalizedOption(saved, saved));
+                botCombo.Items.AddRange(items.Cast<object>().ToArray());
+                botCombo.SelectedItem = items.FirstOrDefault(item => item.Value == saved) ?? items[0];
+                botCombo.SelectedIndexChanged += (_, _) => { node.Values["BotName"] = (botCombo.SelectedItem as LocalizedOption)?.Value ?? ""; RecordGraphChange(); };
+                _fields.Controls.Add(botCombo);
                 continue;
             }
             if (field.Options is { Length: > 0 })

@@ -23,6 +23,11 @@ internal static class Program
             SelfTest.RunTelegramSmoke();
             return;
         }
+        if (args.Length == 2 && args[0] == "--check-widget-examples")
+        {
+            SelfTest.CheckWidgetExamples(args[1]);
+            return;
+        }
         if (args.Contains("--self-test"))
         {
             SelfTest.Run();

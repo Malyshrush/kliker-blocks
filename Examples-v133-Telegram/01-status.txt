@@ -1,0 +1,17 @@
+# Kliker Blocks GRAPH 1
+block start Start 80 120
+  link "Далее" -> set
+end
+block set SetVariable 330 120
+  value "Name" = "status"
+  value "Value" = "Готово"
+  link "Далее" -> telegram
+end
+block telegram TelegramSend 580 120
+  value "BotName" = ""
+  value "ChatId" = "123456789"
+  value "Action" = "HTML-виджет"
+  value "Message" = ""
+  value "WidgetHtml" = "<h3>Отчёт</h3><p>Статус: <strong>${status}</strong></p>"
+  link "Далее" -> none
+end

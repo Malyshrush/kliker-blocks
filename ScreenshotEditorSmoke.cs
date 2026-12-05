@@ -61,12 +61,60 @@ internal static class ScreenshotEditorSmoke
         var tools = editor.Controls.OfType<FlowLayoutPanel>().Single(panel => panel.FlowDirection == FlowDirection.LeftToRight);
         var actions = editor.Controls.OfType<FlowLayoutPanel>().Single(panel => panel.FlowDirection == FlowDirection.TopDown);
         var actionButtons = actions.Controls.OfType<Button>().ToArray();
-        Check(actions.Left >= selected.Right - desktop.X && actionButtons.Length == 5 &&
-              actionButtons.Select(button => button.BackColor).Distinct().Count() == 5 &&
+        Check(actions.Left >= selected.Right - desktop.X && actionButtons.Length == 6 &&
+              actionButtons.Select(button => button.BackColor).Distinct().Count() == 6 &&
               actionButtons.All(button => button.Cursor == Cursors.Arrow),
             "commands form a colored vertical toolbar to the right of the selection");
-        Check(actionButtons.Select(button => button.Text).SequenceEqual(new[] { "↶", "⇅", "📌", "💾", "✕" }),
+        Check(actionButtons.Select(button => button.Text).SequenceEqual(new[] { "↶", "⇅", "📌", "⧉", "💾", "✕" }),
             "commands use icons");
+        Bitmap? clipboardCopy = null;
+        editor.ClipboardWriter = image => clipboardCopy = new Bitmap(image);
+        Check(editor.CopyCurrentImage() && clipboardCopy is not null && clipboardCopy.Size == selected.Size,
+            "copy command places the rendered selected image in the clipboard writer");
+        clipboardCopy?.Dispose();
+        using (var selectionEditor = new ScreenshotEditorForm(background, desktop, selected, "Прямоугольник"))
+        {
+            var flagsSelection = BindingFlags.Instance | BindingFlags.NonPublic;
+            typeof(ScreenshotEditorForm).GetField("_tool", flagsSelection)!.SetValue(selectionEditor, ScreenshotEditorForm.DrawingTool.CopyRegion);
+            void SelectMouse(string name, int x, int y) => typeof(ScreenshotEditorForm).GetMethod(name, flagsSelection)!
+                .Invoke(selectionEditor, [new MouseEventArgs(MouseButtons.Left, 1, x, y, 0)]);
+            SelectMouse("OnMouseDown", 30, 30); SelectMouse("OnMouseMove", 90, 70); SelectMouse("OnMouseUp", 90, 70);
+            Check(selectionEditor.CopyRegion == new Rectangle(30, 30, 60, 40), "copy selection uses canvas coordinates");
+            Bitmap? selectedCopy = null;
+            selectionEditor.ClipboardWriter = image => selectedCopy = new Bitmap(image);
+            Check(selectionEditor.CopyCurrentImage() && selectedCopy is not null && selectedCopy.Size == new Size(60, 40),
+                "copy selection outputs only the selected region");
+            using (var full = selectionEditor.RenderImage())
+                Check(selectedCopy!.GetPixel(5, 5) == full.GetPixel(15, 15), "selection highlight is not included in copied image");
+            selectedCopy?.Dispose();
+            selectionEditor.UndoLast();
+            Check(selectionEditor.CopyRegion is null, "undo removes copy selection");
+            selectionEditor.ClipboardWriter = image => selectedCopy = new Bitmap(image);
+            Check(selectionEditor.CopyCurrentImage() && selectedCopy!.Size == selected.Size, "copy without selection uses full screenshot");
+            selectedCopy?.Dispose();
+        }
+        foreach (var shape in new[] { ScreenshotEditorForm.DrawingTool.Rectangle, ScreenshotEditorForm.DrawingTool.Star,
+                     ScreenshotEditorForm.DrawingTool.Heart, ScreenshotEditorForm.DrawingTool.Triangle, ScreenshotEditorForm.DrawingTool.Diamond })
+        {
+            using var sharp = ScreenshotEditorForm.ShapePath(shape, new Rectangle(10, 10, 100, 80), 0);
+            using var rounded = ScreenshotEditorForm.ShapePath(shape, new Rectangle(10, 10, 100, 80), 14);
+            Check(rounded.PointCount > sharp.PointCount && rounded.PathPoints.Any(point => !sharp.PathPoints.Contains(point)),
+                "corner rounding changes the geometry of each cornered shape");
+        }
+        using (var roundedEditor = new ScreenshotEditorForm(background, desktop, selected, "Прямоугольник"))
+        {
+            var flagsRounded = BindingFlags.Instance | BindingFlags.NonPublic;
+            var radius = (NumericUpDown)typeof(ScreenshotEditorForm).GetField("_cornerRadius", flagsRounded)!.GetValue(roundedEditor)!;
+            radius.Value = 12;
+            typeof(ScreenshotEditorForm).GetField("_tool", flagsRounded)!.SetValue(roundedEditor, ScreenshotEditorForm.DrawingTool.Rectangle);
+            foreach (var step in new[] { ("OnMouseDown", 30, 30), ("OnMouseMove", 100, 80), ("OnMouseUp", 100, 80) })
+                typeof(ScreenshotEditorForm).GetMethod(step.Item1, flagsRounded)!.Invoke(roundedEditor, [new MouseEventArgs(MouseButtons.Left, 1, step.Item2, step.Item3, 0)]);
+            Check(roundedEditor.Marks.Single().CornerRadius == 12, "each new figure keeps the selected corner radius");
+            radius.Value = 0;
+            Check(roundedEditor.Marks.Single().CornerRadius == 12, "changing radius does not change existing figures");
+            using var roundedImage = roundedEditor.RenderImage();
+            Check(roundedImage.Size == selected.Size, "rounded figure renders into the saved image");
+        }
         using (var wide = new Bitmap(900, 300))
         using (var wideEditor = new ScreenshotEditorForm(wide, new Rectangle(0, 0, 900, 300),
                    new Rectangle(80, 20, 720, 210), "Прямоугольник"))
@@ -265,6 +313,7 @@ internal static class ScreenshotEditorSmoke
             var buttons = english.Controls.OfType<FlowLayoutPanel>().SelectMany(panel => panel.Controls.OfType<Button>());
             Check(buttons.Any(button => button.AccessibleName == "Text") &&
                   buttons.Any(button => button.AccessibleName == "Save screenshot") &&
+                  buttons.Any(button => button.AccessibleName == "Copy image") &&
                   buttons.Any(button => button.AccessibleName == "Lines") &&
                   buttons.Any(button => button.AccessibleName == "Arrows") &&
                   buttons.Any(button => button.AccessibleName == "Shapes"),

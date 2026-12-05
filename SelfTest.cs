@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text;
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.IO.Compression;
@@ -12,6 +13,35 @@ namespace KlikerBlocks;
 
 internal static class SelfTest
 {
+    private sealed class UpdateRetryHandler(byte[] payload) : HttpMessageHandler
+    {
+        internal int Attempts;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Attempts++;
+            if (Attempts == 1) throw new HttpRequestException("Simulated transport interruption");
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(payload) });
+        }
+    }
+    private static async Task TestUpdateRetry()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "kliker-update-test-" + Guid.NewGuid().ToString("N"));
+        var bytes = new byte[1000000];
+        System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
+        var update = new AvailableUpdate(new Version(1, 3, 4), "v1.3.4", new Uri("https://example.invalid/update"), bytes.Length,
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), "test.exe");
+        var handler = new UpdateRetryHandler(bytes);
+        using var client = new HttpClient(handler);
+        try
+        {
+            var result = await AppUpdates.DownloadAsync(update, null, CancellationToken.None, client, folder);
+            Assert(handler.Attempts == 2 && File.ReadAllBytes(result).SequenceEqual(bytes), "updater retries a broken connection and checks the installer");
+            try { await AppUpdates.DownloadAsync(update with { Sha256 = new string('0', 64), FileName = "bad.exe" }, null, CancellationToken.None, client, folder); throw new Exception("Invalid hash accepted"); }
+            catch (InvalidDataException) { }
+            Assert(!File.Exists(Path.Combine(folder, "bad.exe")), "updater never installs a file with invalid SHA-256");
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
     public static void AuditLocalization()
     {
         var terms = BlockCatalog.All.SelectMany(spec => new[] { spec.Title, spec.Hint }
@@ -32,6 +62,7 @@ internal static class SelfTest
     public static void Run()
     {
         UiLanguage.Configure("ru");
+        TestUpdateRetry().GetAwaiter().GetResult();
         TextFileEditingSmoke.Run();
         ScreenshotEditorSmoke.Run();
         MainWindowLayoutSmoke.Run();
@@ -2195,6 +2226,29 @@ internal static class SelfTest
         Console.WriteLine("Self-test passed");
     }
 
+    public static void CheckWidgetExamples(string folder)
+    {
+        var files = Directory.GetFiles(folder, "*.txt");
+        Assert(files.Length == 4, "four Telegram widget examples are present");
+        foreach (var file in files)
+        {
+            var nodes = GraphCodeCodec.Parse(File.ReadAllText(file));
+            var start = nodes.Single(node => node.Kind == "Start");
+            var telegram = nodes.Single(node => node.Kind == "TelegramSend");
+            Assert(telegram.Values["Action"] == "HTML-виджет" && telegram.Values["BotName"] == "", "example requires user-selected bot");
+            TelegramTools.ValidateWidgetHtml(telegram.Values["WidgetHtml"]);
+            var visited = new HashSet<Guid>();
+            var current = start;
+            while (current.Id != telegram.Id)
+            {
+                Assert(visited.Add(current.Id) && current.Links.TryGetValue("Далее", out var target) && target is not null,
+                    "example has a path from Start to Telegram");
+                current = nodes.Single(node => node.Id == current.Links["Далее"]);
+            }
+        }
+        Console.WriteLine("Telegram widget examples: graph paths and size limits passed.");
+    }
+
     public static void RunTelegramSmoke()
     {
         UiLanguage.Configure("ru");
@@ -2708,6 +2762,57 @@ internal static class SelfTest
             }
             catch (InvalidOperationException error) when (error.Message.Contains("бот не состоит", StringComparison.Ordinal)) { }
         }
+        var profileRoot = Path.Combine(Path.GetTempPath(), "kliker-telegram-profiles-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(profileRoot);
+        TelegramBotProfiles.StoragePathOverride = Path.Combine(profileRoot, "bots.bin");
+        TelegramPersonalStorage.StorageDirectoryOverride = profileRoot;
+        try
+        {
+            var secondToken = new string('8', 20) + ":" + Guid.NewGuid().ToString("N");
+            TelegramBotProfiles.Save("Bot A", token, "business_fake_A");
+            TelegramBotProfiles.Save("Bot B", secondToken, "business_fake_B");
+            Assert(TelegramBotProfiles.Get("Bot A").Token == token && TelegramBotProfiles.Get("Bot B").Token == secondToken &&
+                TelegramBotProfiles.Names().Contains("Bot A") && TelegramBotProfiles.Names().Contains("Bot B"),
+                "named Telegram bots retain separate protected tokens");
+            Assert(!Encoding.UTF8.GetString(File.ReadAllBytes(TelegramBotProfiles.FilePath)).Contains(token, StringComparison.Ordinal),
+                "named Telegram bot storage does not contain the token in clear text");
+            TelegramBotProfiles.Save("Bot A", "", "business_fake_updated");
+            Assert(TelegramBotProfiles.Get("Bot A").Token == token && TelegramBotProfiles.Get("Bot B").Token == secondToken &&
+                TelegramBotProfiles.Get("Bot A").BusinessConnectionId == "business_fake_updated", "updating one bot preserves both tokens");
+            var personal = new TelegramPersonalCredentials(123456, new string('a', 32), "+70000000000", new string('b', 64));
+            var personalSession = new byte[] { 1, 2, 3, 4, 5 };
+            TelegramPersonalStorage.Save(personal, personalSession);
+            var loaded = TelegramPersonalStorage.Load();
+            Assert(loaded.Credentials == personal && loaded.Session.SequenceEqual(personalSession), "personal session and credentials round-trip through Windows protection");
+            var personalPath = Path.Combine(profileRoot, "telegram-personal.bin");
+            Assert(!Encoding.UTF8.GetString(File.ReadAllBytes(personalPath)).Contains(personal.ApiHash, StringComparison.Ordinal),
+                "personal credentials are not saved in clear text");
+            TelegramPersonalStorage.Clear();
+            Assert(!TelegramPersonalStorage.IsConfigured, "personal session is removed locally");
+            var n1 = BlockCatalog.Create("TelegramSend", 200, 0); n1.Values["BotName"] = "Bot A"; n1.Values["ChatId"] = "@private_chat"; n1.Values["Message"] = "private_message"; n1.LogActions = true;
+            var n2 = BlockCatalog.Create("TelegramSend", 400, 0); n2.Values["BotName"] = "Bot B"; n2.Values["ChatId"] = "@private_chat"; n2.LogActions = true;
+            var begin = BlockCatalog.Create("Start", 0, 0); begin.Links["Далее"] = n1.Id; n1.Links["Далее"] = n2.Id;
+            var seen = new List<string>(); var trace = new List<string>();
+            await new Runner(new ProjectModel { Nodes = [begin, n1, n2], VariableNamesAsciiOnly = true }, trace.Add, (_, _) => { },
+                telegramSend: (t, _, _, _, _, _, _) => { seen.Add(t); return Task.FromResult(new TelegramSendResult(731)); }).RunAsync(CancellationToken.None);
+            Assert(seen.SequenceEqual(new[] { token, secondToken }), "each graph block chooses its named bot");
+            Assert(trace.All(line => !line.Contains(token, StringComparison.Ordinal) && !line.Contains(secondToken, StringComparison.Ordinal) &&
+                !line.Contains("@private_chat", StringComparison.Ordinal) && !line.Contains("private_message", StringComparison.Ordinal)),
+                "Telegram log and detailed trace exclude tokens, destinations and message text");
+            var graphCode = GraphCodeCodec.Serialize(new ProjectModel { Nodes = [begin, n1, n2] });
+            Assert(graphCode.Contains("Bot A", StringComparison.Ordinal) && !graphCode.Contains(token, StringComparison.Ordinal) && !graphCode.Contains(secondToken, StringComparison.Ordinal),
+                "graph stores bot names rather than bot tokens");
+            TelegramBotProfiles.Delete("Bot A");
+            Assert(!TelegramBotProfiles.Names().Contains("Bot A") && TelegramBotProfiles.Get("Bot B").Token == secondToken,
+                "deleting one bot leaves the other intact");
+        }
+        finally
+        {
+            TelegramBotProfiles.StoragePathOverride = null;
+            TelegramPersonalStorage.StorageDirectoryOverride = null;
+            if (Directory.Exists(profileRoot)) Directory.Delete(profileRoot, true);
+        }
+
         var handler = new TelegramTestHandler();
         using var client = new HttpClient(handler);
         var textResult = await TelegramTools.SendAsync(token, "@test_channel", "Сообщение", "Report: Привет",
@@ -2718,6 +2823,20 @@ internal static class SelfTest
             handler.Body.Contains("chat_id=%40test_channel", StringComparison.Ordinal) &&
             handler.Body.Contains("Report%3A+%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82", StringComparison.Ordinal),
             "Telegram text send builds an HTTPS Bot API request with resolved message text without network");
+
+        await TelegramTools.SendAsync(token, "12345", "Сообщение", "reply", "", 5000, CancellationToken.None, client,
+            businessConnectionId: "business_fake");
+        Assert(handler.Body.Contains("business_connection_id=business_fake", StringComparison.Ordinal), "business send includes the selected connection");
+        const string widget = "<p>Hello</p>";
+        await TelegramTools.SendAsync(token, "12345", "HTML-виджет", "caption", "", 5000, CancellationToken.None, client, widgetHtml: widget);
+        Assert(handler.Request?.RequestUri?.AbsolutePath.EndsWith("/sendWidget", StringComparison.Ordinal) == true &&
+            handler.Body.Contains("html=%3Cp%3EHello%3C%2Fp%3E", StringComparison.Ordinal), "widget send uses sendWidget with HTML without a network call");
+        try { TelegramTools.ValidateWidgetHtml(new string('a', 32769)); throw new Exception("Oversized widget accepted"); }
+        catch (InvalidOperationException) { }
+        try { TelegramTools.ValidateWidgetHtml("bad\0html"); throw new Exception("NUL widget accepted"); }
+        catch (InvalidOperationException) { }
+        try { TelegramTools.ValidateWidgetHtml(Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(6000))); throw new Exception("Compressed oversized widget accepted"); }
+        catch (InvalidOperationException) { }
 
         var tempFile = Path.Combine(Path.GetTempPath(), "kliker-telegram-test-" + Guid.NewGuid().ToString("N") + ".txt");
         try
@@ -2734,6 +2853,18 @@ internal static class SelfTest
             Assert(handler.MultipartBodies.Contains("KLIKER Telegram test payload") &&
                 handler.MultipartBodies.Contains("Локальный тест"),
                 "Telegram file send includes file bytes and caption in multipart content");
+            using var locked = new FileStream(tempFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            try
+            {
+                await TelegramTools.SendAsync(token, "@test", "Файл", "", tempFile, 5000, CancellationToken.None, client);
+                throw new Exception("Telegram accepted a locked file");
+            }
+            catch (InvalidOperationException error)
+            {
+                var failed = BlockTrace.Failed(BlockCatalog.Create("TelegramSend", 0, 0), error);
+                Assert(!failed.Contains(tempFile, StringComparison.Ordinal) && !failed.Contains(token, StringComparison.Ordinal),
+                    "Telegram file read errors do not expose private paths or bot tokens in the trace");
+            }
         }
         finally { if (File.Exists(tempFile)) File.Delete(tempFile); }
 
@@ -4373,6 +4504,12 @@ internal static class SelfTest
             var startTopic = topicTree.Nodes.Cast<TreeNode>().SelectMany(group => group.Nodes.Cast<TreeNode>())
                 .Single(node => node.Text == UiLanguage.T("Старт"));
             topicTree.SelectedNode = startTopic;
+            string? copiedExample = null;
+            help.ClipboardWriter = text => copiedExample = text;
+            var copyButton = helpControls.OfType<Button>().Single(button => button.Text == "Copy example graph");
+            copyButton.PerformClick();
+            Assert(copiedExample?.Replace("\r\n", "\n") == exampleBox.Text.Replace("\r\n", "\n") && helpControls.OfType<Label>().Any(label => label.Text == "Graph copied to clipboard"),
+                "help confirms graph copying after the clipboard writer succeeds");
             var translatedHelp = helpBody.Text;
             Assert(exampleBox.Text.Contains("# Kliker Blocks GRAPH 1", StringComparison.Ordinal) &&
                 helpControls.OfType<Button>().Any(button => button.Visible &&

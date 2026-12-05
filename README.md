@@ -1,14 +1,22 @@
 # Kliker Blocks
 
+
+
+
+
 **Документы проекта:** [все выпущенные возможности](FEATURES.md) · [реестр ошибок и регрессий](BUG_REGISTRY.md) · [правила сопровождения](AGENTS.md).
 
 
 
-**Сайт:** https://malyshrush.github.io/kliker-blocks-site/ · **Скачать выпуск:** https://github.com/Malyshrush/kliker-blocks/releases/tag/v1.3.2 · **Вопросы и графы:** https://github.com/Malyshrush/kliker-blocks-site/discussions
+Выпуск 1.3.4 опубликован.
 
-Выпуск 1.3.2: Telegram, логические блоки и рабочие примеры условий.
+Release 1.3.4 is published.
 
-Текущий выпуск: **1.3.2**.
+**Сайт:** https://malyshrush.github.io/kliker-blocks-site/ · **Скачать выпуск:** https://github.com/Malyshrush/kliker-blocks/releases/tag/v1.3.4 · **Вопросы и графы:** https://github.com/Malyshrush/kliker-blocks-site/discussions
+
+Выпуск 1.3.4: повторные попытки загрузки обновлений после обрыва соединения.
+
+Текущий выпуск: **1.3.4**.
 
 Для Windows доступны x64 и x86 установщики и переносимые сборки.
 
@@ -18,11 +26,11 @@
 
 ![Добровольная поддержка проекта](screenshots/support-ru.png)
 
-Kliker Blocks 1.3.2 — публичная бета визуального редактора сценариев для Windows. При первом запуске, до редактора и демонстрации, выберите английский или русский язык. Выбор сохраняется; сменить язык позже можно в меню «Настройки → Языки».
+Kliker Blocks 1.3.4 — публичная бета визуального редактора сценариев для Windows. При первом запуске, до редактора и демонстрации, выберите английский или русский язык. Выбор сохраняется; сменить язык позже можно в меню «Настройки → Языки».
 
 ## Установка
 
-В папке выпуска есть установщики `KlikerBlocks-Setup-1.3.2-x64.exe` и `KlikerBlocks-Setup-1.3.2-x86.exe`, а также переносимые ZIP-сборки для обеих архитектур. На 64-разрядной Windows выбирайте x64, на 32-разрядной — x86. Установщик сам выбирает английский или русский язык интерфейса по языку Windows. Можно выбрать папку, значок на рабочем столе, автозапуск и запуск после установки.
+В папке выпуска есть установщики `KlikerBlocks-Setup-1.3.4-x64.exe` и `KlikerBlocks-Setup-1.3.4-x86.exe`, а также переносимые ZIP-сборки для обеих архитектур. На 64-разрядной Windows выбирайте x64, на 32-разрядной — x86. Установщик сам выбирает английский или русский язык интерфейса по языку Windows. Можно выбрать папку, значок на рабочем столе, автозапуск и запуск после установки.
 
 В меню «Сценарий → Автозапуск и расписание сценариев» можно выбрать граф для запуска при входе в Windows и задержку 0–3600 секунд. Расписания Windows запускают сохранённые графы один раз или ежедневно с точностью до секунды, каждый в отдельном экземпляре программы. Для работы пользователь должен войти в Windows. «Справка → Проверить обновления» находит более новый выпуск на GitHub, скачивает установщик для текущей архитектуры, проверяет SHA-256 и создаёт резервную копию открытого графа перед установкой. Новые графы сохраняются в «Документы\Kliker Blocks»; старые .klb и настройки не входят в установочный пакет. «Файл → Проверить совместимость графа» проверяет .klb без его изменения. При наведении на тонкую связь появляется маркер; область её клика увеличена.
 
@@ -93,15 +101,15 @@ Kliker Blocks 1.3.2 — публичная бета визуального ре�
 
 ## English
 
-Kliker Blocks 1.3.2 is a public beta visual scenario editor for Windows. Connect blocks for logic, input, desktop control, files, screenshots, speech and logging, or edit the same graph as code. The interface and built-in Help are available in English and Russian. Each block has a copyable example graph.
+Kliker Blocks 1.3.4 is a public beta visual scenario editor for Windows. Connect blocks for logic, input, desktop control, files, screenshots, speech and logging, or edit the same graph as code. The interface and built-in Help are available in English and Russian. Each block has a copyable example graph.
 
-Release 1.3.2: Telegram, logic blocks and working condition examples.
+Release 1.3.4: retries update downloads after connection interruptions.
 
-Current release: **1.3.2**.
+Current release: **1.3.4**.
 
 Windows x64 and x86 installers and portable builds are available.
 
-Download the [latest installer or portable build](https://github.com/Malyshrush/kliker-blocks/releases/tag/v1.3.2). Read the [website and searchable block catalog](https://malyshrush.github.io/kliker-blocks-site/), or join the [community discussions](https://github.com/Malyshrush/kliker-blocks-site/discussions) for help, bug reports, ideas and shared graphs.
+Download the [latest installer or portable build](https://github.com/Malyshrush/kliker-blocks/releases/tag/v1.3.4). Read the [website and searchable block catalog](https://malyshrush.github.io/kliker-blocks-site/), or join the [community discussions](https://github.com/Malyshrush/kliker-blocks-site/discussions) for help, bug reports, ideas and shared graphs.
 
 The release folder contains separate x64 and x86 installers and self-contained portable ZIPs. Choose x64 for 64-bit Windows and x86 for 32-bit Windows. Both installers offer a destination folder, desktop shortcut, autostart and launch-after-install options.
 
@@ -123,3 +131,9 @@ Version 1.2.4 adds graph undo and redo, a block that waits for text found by loc
 Release 1.2.9 adds a screenshot editor with resizable selection, shapes, point-based lines, inline text and PNG saving.
 
 Version **1.2.7** adds selectable journal text, path and variable pickers in block properties, and improved block captions.
+
+
+
+
+
+

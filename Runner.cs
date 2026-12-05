@@ -27,7 +27,11 @@ internal sealed class Runner(ProjectModel project, Action<string> log, Action<in
     Func<string, CancellationToken, Task<string?>>? ensureOcr = null,
     Func<NoteRequest, CancellationToken, Task<string>>? noteAction = null,
     Func<string>? telegramToken = null,
-    Func<string, string, string, string, string, int, CancellationToken, Task<TelegramSendResult>>? telegramSend = null)
+    Func<string, string, string, string, string, int, CancellationToken, Task<TelegramSendResult>>? telegramSend = null,
+    Func<string, TelegramBotProfile>? telegramProfile = null,
+    Func<TelegramBotProfile, string, string, string, string, int, CancellationToken, Task<TelegramSendResult>>? telegramBusiness = null,
+    Func<string, string, string, string, string, int, CancellationToken, Task<TelegramSendResult>>? telegramWidget = null,
+    Func<string, string, string, string, int, CancellationToken, Task<TelegramSendResult>>? telegramPersonal = null)
 {
     private sealed class SubReturnSignal : Exception { }
     private readonly Dictionary<Guid, BlockNode> _nodes = project.Nodes.ToDictionary(n => n.Id);
@@ -49,10 +53,16 @@ internal sealed class Runner(ProjectModel project, Action<string> log, Action<in
     private readonly Func<string, string, int, int, CancellationToken, Task> _speakText =
         speakText ?? WindowsSpeech.SpeakAsync;
     private readonly Func<string, CancellationToken, Task<string?>>? _ensureOcr = ensureOcr;
-    private readonly Func<string> _telegramToken = telegramToken ?? TelegramBotSettings.LoadToken;
+    private readonly Func<string, TelegramBotProfile> _telegramProfile = telegramProfile ??
+        (telegramToken is null ? TelegramBotProfiles.Get : _ => new TelegramBotProfile(telegramToken(), ""));
     private readonly Func<string, string, string, string, string, int, CancellationToken, Task<TelegramSendResult>> _telegramSend =
-        telegramSend ?? ((token, chat, action, message, path, timeout, cancel) =>
-            TelegramTools.SendAsync(token, chat, action, message, path, timeout, cancel));
+        telegramSend ?? ((token, chat, action, message, path, timeout, cancel) => TelegramTools.SendAsync(token, chat, action, message, path, timeout, cancel));
+    private readonly Func<TelegramBotProfile, string, string, string, string, int, CancellationToken, Task<TelegramSendResult>> _telegramBusiness =
+        telegramBusiness ?? ((profile, chat, action, message, path, timeout, cancel) => TelegramTools.SendAsync(profile.Token, chat, action, message, path, timeout, cancel, businessConnectionId: profile.BusinessConnectionId));
+    private readonly Func<string, string, string, string, string, int, CancellationToken, Task<TelegramSendResult>> _telegramWidget =
+        telegramWidget ?? ((token, chat, action, caption, html, timeout, cancel) => TelegramTools.SendAsync(token, chat, action, caption, "", timeout, cancel, widgetHtml: html));
+    private readonly Func<string, string, string, string, int, CancellationToken, Task<TelegramSendResult>> _telegramPersonal =
+        telegramPersonal ?? TelegramPersonalTools.SendAsync;
     private readonly Func<string, VariableStore, CancellationToken, Task> _showcaseStep = showcaseStep ??
         ((_, _, _) => throw new InvalidOperationException(UiLanguage.T("Этот шаг работает только во встроенной демонстрации Kliker Blocks.")));
     private readonly Func<int, int, CancellationToken, Task> _beep = beep ??
@@ -895,16 +905,34 @@ internal sealed class Runner(ProjectModel project, Action<string> log, Action<in
                     break;
                 }
                 case "TelegramSend":
+                case "TelegramBusiness":
+                case "TelegramPersonal":
                 {
                     var filePath = node.Value("FilePath");
                     if (node.Value("Action") is "Файл" or "Сообщение и файл")
                         filePath = ExternalTools.ResolvePath(filePath, _baseDirectory);
-                    var sent = await _telegramSend(
-                        _telegramToken(), node.Value("ChatId"), node.Value("Action"),
-                        node.Value("Message"), filePath, node.Int("TimeoutMs", 30000), cancel);
-                    _variables.Set(node.Value("Result"), sent.MessageId.ToString(
-                        System.Globalization.CultureInfo.InvariantCulture));
-                    log(UiLanguage.Format("Telegram: отправлено сообщение {0} в чат {1}.", sent.MessageId, node.Value("ChatId")));
+                    var chat = node.Value("ChatId");
+                    var action = node.Value("Action");
+                    var message = node.Value("Message");
+                    var timeout = node.Int("TimeoutMs", 30000);
+                    TelegramSendResult sent;
+                    if (node.Kind == "TelegramPersonal") sent = await _telegramPersonal(chat, action, message, filePath, timeout, cancel);
+                    else
+                    {
+                        var profile = _telegramProfile(node.Value("BotName"));
+                        if (node.Kind == "TelegramBusiness")
+                        {
+                            if (string.IsNullOrWhiteSpace(profile.BusinessConnectionId))
+                                throw new InvalidOperationException(UiLanguage.T("Для выбранного бота не настроено бизнес-подключение Telegram."));
+                            if (!long.TryParse(chat, out var businessChat) || businessChat <= 0)
+                                throw new InvalidOperationException(UiLanguage.T("Укажите числовой ID разрешённого личного чата Telegram."));
+                            sent = await _telegramBusiness(profile, chat, action, message, filePath, timeout, cancel);
+                        }
+                        else if (action == "HTML-виджет") sent = await _telegramWidget(profile.Token, chat, action, message, node.Value("WidgetHtml"), timeout, cancel);
+                        else sent = await _telegramSend(profile.Token, chat, action, message, filePath, timeout, cancel);
+                    }
+                    _variables.Set(node.Value("Result"), sent.MessageId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    log(UiLanguage.T("Telegram: отправка выполнена."));
                     current = node.Link("Далее");
                     break;
                 }

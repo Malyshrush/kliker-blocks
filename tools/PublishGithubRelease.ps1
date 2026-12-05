@@ -1,5 +1,6 @@
 param([string]$Version = '1.2.3', [string]$CandidateSuffix = '', [string]$Commit = 'main')
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Net.Http
 $project = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $releaseDir = Join-Path $project ('publish-v' + ($Version -replace '\.', '') + $CandidateSuffix)
 & (Join-Path $PSScriptRoot 'ValidateReleasePayload.ps1') -Version $Version -CandidateSuffix $CandidateSuffix
@@ -45,8 +46,15 @@ $uploadBase = $release.upload_url.Split('{')[0]
 foreach ($name in $names) {
     $existing = $release.assets | Where-Object { $_.name -eq $name } | Select-Object -First 1
     if ($existing -and $existing.state -eq 'uploaded') {
-        Write-Output "Already published: $name"
-        continue
+        $expectedSize = (Get-Item -LiteralPath (Join-Path $releaseDir $name)).Length
+        $isScreenshot = $name -match '\.png$'
+        if ($existing.size -eq $expectedSize -and -not $isScreenshot) {
+            Write-Output "Already published: $name"
+            continue
+        }
+        $null = Invoke-RestMethod -Uri "$base/releases/assets/$($existing.id)" -Headers $headers -Method Delete -TimeoutSec 30
+        Write-Output "Replacing outdated asset: $name"
+        $existing = $null
     }
     if ($existing) { throw "GitHub has an incomplete asset named $name ($($existing.state)); remove it before retrying." }
     $path = Join-Path $releaseDir $name

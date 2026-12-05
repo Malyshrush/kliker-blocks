@@ -11,6 +11,8 @@ internal static class BlockTrace
     internal static string Details(BlockNode original, BlockNode resolved,
         IReadOnlyList<VariableStore.VariableChange> changes)
     {
+        if (original.Kind is "TelegramSend" or "TelegramPersonal" or "TelegramBusiness")
+            return Prefix(original) + (UiLanguage.Code == "ru" ? " — данные Telegram скрыты." : " — Telegram data hidden.");
         var labels = BlockCatalog.Get(original.Kind).Fields.ToDictionary(field => field.Key,
             field => UiLanguage.T(field.Label), StringComparer.Ordinal);
         var parameters = string.Join(", ", resolved.Values.Select(entry =>

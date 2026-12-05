@@ -12,9 +12,7 @@ function Export-Catalog([string]$Language, [string]$OutputPath) {
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
-    foreach ($argument in @('--export-site-catalog', $Language, $OutputPath)) {
-        $start.ArgumentList.Add($argument)
-    }
+    $start.Arguments = '--export-site-catalog ' + $Language + ' "' + $OutputPath.Replace('"', '\"') + '"'
     $process = [Diagnostics.Process]::Start($start)
     $process.WaitForExit()
     if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $OutputPath)) {
@@ -27,27 +25,31 @@ try {
     $enExport = Join-Path $temporaryRoot 'blocks-en.json'
     Export-Catalog 'ru' $ruExport
     Export-Catalog 'en' $enExport
-    $ru = @(Get-Content -LiteralPath $ruExport -Raw -Encoding utf8 | ConvertFrom-Json)
-    $en = @(Get-Content -LiteralPath $enExport -Raw -Encoding utf8 | ConvertFrom-Json)
-    $siteRu = @(Get-Content -LiteralPath (Join-Path $siteRoot 'data\blocks-ru.json') -Raw -Encoding utf8 | ConvertFrom-Json)
-    $siteEn = @(Get-Content -LiteralPath (Join-Path $siteRoot 'data\blocks-en.json') -Raw -Encoding utf8 | ConvertFrom-Json)
-    foreach ($set in @(@($ru, 'runtime RU'), @($en, 'runtime EN'), @($siteRu, 'site RU'), @($siteEn, 'site EN'))) {
-        if ($set[0].Count -eq 0) { throw "The $($set[1]) block catalog is empty." }
-        $duplicates = @($set[0] | Group-Object kind | Where-Object Count -gt 1)
-        if ($duplicates.Count) { throw "Duplicate block kinds in $($set[1]) catalog: $($duplicates.Name -join ', ')" }
+    $ru = @(Get-Content -LiteralPath $ruExport -Raw -Encoding utf8 | ConvertFrom-Json | ForEach-Object { $_ })
+    $en = @(Get-Content -LiteralPath $enExport -Raw -Encoding utf8 | ConvertFrom-Json | ForEach-Object { $_ })
+    $siteRu = @(Get-Content -LiteralPath (Join-Path $siteRoot 'data\blocks-ru.json') -Raw -Encoding utf8 | ConvertFrom-Json | ForEach-Object { $_ })
+    $siteEn = @(Get-Content -LiteralPath (Join-Path $siteRoot 'data\blocks-en.json') -Raw -Encoding utf8 | ConvertFrom-Json | ForEach-Object { $_ })
+    function Assert-Catalog([object[]]$Catalog, [string]$Label) {
+        if ($Catalog.Count -eq 0) { throw "The $Label block catalog is empty." }
+        $duplicates = @($Catalog | Group-Object kind | Where-Object Count -gt 1)
+        if ($duplicates.Count) { throw "Duplicate block kinds in ${Label} catalog: $($duplicates.Name -join ', ')" }
     }
+    Assert-Catalog $ru 'runtime RU'
+    Assert-Catalog $en 'runtime EN'
+    Assert-Catalog $siteRu 'site RU'
+    Assert-Catalog $siteEn 'site EN'
     $runtimeKindsRu = @($ru | ForEach-Object kind)
     $runtimeKindsEn = @($en | ForEach-Object kind)
     $siteKindsRu = @($siteRu | ForEach-Object kind)
     $siteKindsEn = @($siteEn | ForEach-Object kind)
-    foreach ($comparison in @(
-        @($runtimeKindsRu, $runtimeKindsEn, 'runtime RU/EN'),
-        @($runtimeKindsRu, $siteKindsRu, 'runtime/site RU'),
-        @($runtimeKindsRu, $siteKindsEn, 'runtime/site EN'))) {
-        if (($comparison[0] -join "`n") -cne ($comparison[1] -join "`n")) {
-            throw "Block catalog mismatch: $($comparison[2]). Refresh the website catalogs from this executable."
+    function Assert-SameCatalog([string[]]$Left, [string[]]$Right, [string]$Label) {
+        if (($Left -join "`n") -cne ($Right -join "`n")) {
+            throw "Block catalog mismatch: $Label. Refresh the website catalogs from this executable."
         }
     }
+    Assert-SameCatalog $runtimeKindsRu $runtimeKindsEn 'runtime RU/EN'
+    Assert-SameCatalog $runtimeKindsRu $siteKindsRu 'runtime/site RU'
+    Assert-SameCatalog $runtimeKindsRu $siteKindsEn 'runtime/site EN'
     $index = Get-Content -LiteralPath (Join-Path $siteRoot 'index.html') -Raw -Encoding utf8
     $renderer = Get-Content -LiteralPath (Join-Path $siteRoot 'app.js') -Raw -Encoding utf8
     if ($renderer.Contains('found.slice(0,88)') -or $renderer.Contains('found.slice(0, 88)')) {
@@ -59,7 +61,8 @@ try {
         throw "Website block counter is stale. App exports $($ru.Count) catalog entries."
     }
     $inventory = Get-Content -LiteralPath (Join-Path $projectRoot 'FEATURES.md') -Raw -Encoding utf8
-    if (-not $inventory.Contains("Всего блоков: **$($ru.Count)**.")) {
+    $countLabel = -join ([char[]]@(0x0412,0x0441,0x0435,0x0433,0x043e,0x0020,0x0431,0x043b,0x043e,0x043a,0x043e,0x0432,0x003a))
+    if (-not $inventory.Contains("$countLabel **$($ru.Count)**.")) {
         throw "FEATURES.md block count is stale. App exports $($ru.Count) catalog entries."
     }
     if (@($ru | Where-Object { [string]::IsNullOrWhiteSpace($_.title) -or [string]::IsNullOrWhiteSpace($_.help) }).Count) {

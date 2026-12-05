@@ -1,0 +1,12 @@
+# Kliker Blocks GRAPH 1
+block start Start 80 120
+  link "Далее" -> telegram
+end
+block telegram TelegramSend 330 120
+  value "BotName" = ""
+  value "ChatId" = "123456789"
+  value "Action" = "HTML-виджет"
+  value "Message" = ""
+  value "WidgetHtml" = "<h3>Отчёт за день</h3><table><tr><th>Задача</th><th>Результат</th></tr><tr><td>Проверки</td><td>12</td></tr><tr><td>Ошибки</td><td>0</td></tr></table>"
+  link "Далее" -> none
+end

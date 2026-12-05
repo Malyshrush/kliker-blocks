@@ -52,29 +52,46 @@ internal static class AppUpdates
     }
 
     internal static async Task<string> DownloadAsync(AvailableUpdate update, IProgress<double>? progress,
-        CancellationToken cancel)
+        CancellationToken cancel, HttpClient? testClient = null, string? testFolder = null)
     {
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        var folder = testFolder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "KLIKER Blocks", "Updates");
         Directory.CreateDirectory(folder);
         var destination = Path.Combine(folder, update.FileName);
         var partial = destination + ".download";
         try
         {
-            using var client = Client(TimeSpan.FromMinutes(10));
-            using var response = await client.GetAsync(update.InstallerUri, HttpCompletionOption.ResponseHeadersRead, cancel);
-            response.EnsureSuccessStatusCode();
-            await using (var input = await response.Content.ReadAsStreamAsync(cancel))
-            await using (var output = File.Create(partial))
+            using var ownedClient = testClient is null ? Client(TimeSpan.FromMinutes(10)) : null;
+            var client = testClient ?? ownedClient!;
+            for (var attempt = 0; ; attempt++)
             {
-                var buffer = new byte[131072];
-                long copied = 0;
-                int count;
-                while ((count = await input.ReadAsync(buffer, cancel)) > 0)
+                try
                 {
-                    await output.WriteAsync(buffer.AsMemory(0, count), cancel);
-                    copied += count;
-                    if (update.Size > 0) progress?.Report(Math.Clamp(copied / (double)update.Size, 0, 1));
+                    using var response = await client.GetAsync(update.InstallerUri, HttpCompletionOption.ResponseHeadersRead, cancel);
+                    response.EnsureSuccessStatusCode();
+                    await using var input = await response.Content.ReadAsStreamAsync(cancel);
+                    await using var output = File.Create(partial);
+                    var buffer = new byte[131072];
+                    long copied = 0;
+                    int count;
+                    while ((count = await input.ReadAsync(buffer, cancel)) > 0)
+                    {
+                        copied += count;
+                        if (copied > update.Size) throw new InvalidDataException(UiLanguage.T("Размер загруженного установщика не совпал с выпуском."));
+                        await output.WriteAsync(buffer.AsMemory(0, count), cancel);
+                        if (update.Size > 0) progress?.Report(Math.Clamp(copied / (double)update.Size, 0, 1));
+                    }
+                    if (copied != update.Size) throw new EndOfStreamException();
+                    break;
+                }
+                catch (Exception error) when (!cancel.IsCancellationRequested && error is HttpRequestException or IOException or TaskCanceledException)
+                {
+                    if (attempt >= 2)
+                        throw new InvalidOperationException(UiLanguage.Code == "ru"
+                            ? "Соединение с GitHub прервалось. Повторите попытку или скачайте установщик со страницы выпуска."
+                            : "The connection to GitHub was interrupted. Try again or download the installer from the release page.");
+                    progress?.Report(0);
+                    await Task.Delay(TimeSpan.FromSeconds(attempt + 1), cancel);
                 }
             }
             if (new FileInfo(partial).Length != update.Size || update.Size < 1_000_000)

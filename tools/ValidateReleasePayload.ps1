@@ -19,7 +19,11 @@ if ($LocalCandidate) {
         throw 'Candidate release notes must identify the local candidate in Russian and English.'
     }
 } else {
-    & (Join-Path $PSScriptRoot 'ValidateVersion.ps1') -Version $Version -CandidateSuffix $CandidateSuffix
+    if ($LocalCandidate) {
+        & (Join-Path $PSScriptRoot 'ValidateVersion.ps1') -Version $Version -LocalCandidate -CandidateSuffix $CandidateSuffix
+    } else {
+        & (Join-Path $PSScriptRoot 'ValidateVersion.ps1') -Version $Version -CandidateSuffix $CandidateSuffix
+    }
 }
 if (-not $LocalCandidate) {
     & (Join-Path $PSScriptRoot 'UpdateFeatureInventory.ps1') -Check

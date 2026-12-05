@@ -1,0 +1,12 @@
+# Kliker Blocks GRAPH 1
+block start Start 80 120
+  link "Далее" -> telegram
+end
+block telegram TelegramSend 330 120
+  value "BotName" = ""
+  value "ChatId" = "123456789"
+  value "Action" = "HTML-виджет"
+  value "Message" = ""
+  value "WidgetHtml" = "<h3>Локальный счётчик</h3><p id='count'>0</p><button onclick='add()'>Добавить</button><script>let n=0;function add(){n++;document.getElementById('count').textContent=String(n)}</script>"
+  link "Далее" -> none
+end

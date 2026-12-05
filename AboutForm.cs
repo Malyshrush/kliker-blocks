@@ -62,6 +62,7 @@ internal sealed class AboutForm : Form
         result.AppendLine("• " + (UiLanguage.Code == "ru" ? "Текст журнала можно выделять и копировать. В свойствах блоков есть выбор пути и вставка переменных графа." : "Select and copy journal text. Block properties offer path selection and graph variable insertion."));
         result.AppendLine("• " + (UiLanguage.Code == "ru" ? "Компактное меню и адаптивное главное окно сохраняют доступ к свойствам и журналу." : "A compact menu and adaptive main window keep properties and the journal accessible."));
         result.AppendLine("• " + (UiLanguage.Code == "ru" ? "Снимки можно закреплять как заметки, скрывать области, сравнивать; фигуры поддерживают заливку с прозрачностью. Блок читает QR- и штрихкоды." : "Pin screenshots as notes, cover areas and compare images; shapes support transparent fills. A block reads QR codes and barcodes."));
+        result.AppendLine("• " + (UiLanguage.Code == "ru" ? "Telegram: несколько именованных ботов, личный аккаунт, бизнес-подключение и HTML-виджеты. Редактор снимков: копирование всего снимка или области и скругление углов фигур." : "Telegram: multiple named bots, personal account, business connection and HTML widgets. Screenshot editor: copy the image or an area and round shape corners."));
         result.AppendLine().AppendLine(copy.BlocksHeading + " (" + BlockCatalog.All.Length + ")");
         foreach (var group in BlockCatalog.All.GroupBy(spec => MainForm.CategoryFor(spec.Kind))
                      .OrderBy(group => MainForm.CategoryOrder(group.Key)))
@@ -75,6 +76,12 @@ internal sealed class AboutForm : Form
 
     private static string BuildReleases(Copy copy) =>
         "v" + AppIdentity.VersionLabel + "\r\n" + (UiLanguage.Code == "ru"
+            ? "Повторная загрузка обновления при обрыве соединения и понятное сообщение об ошибке."
+            : "Retry update downloads after connection interruptions and show a clear error.") +
+        "\r\n\r\nv1.3.3\r\n" + (UiLanguage.Code == "ru"
+            ? "Именованные боты, личный аккаунт Telegram, бизнес-бот и HTML-виджеты; копирование снимка и области, подтверждение в справке, скругление фигур."
+            : "Named bots, personal Telegram account, business bot and HTML widgets; screenshot and area copying, help confirmation and rounded shapes.") +
+        "\r\n\r\nv1.3.2\r\n" + (UiLanguage.Code == "ru"
             ? "Добавлены Telegram-блок для отправки сообщений и файлов с защищённым токеном, а также условия НЕ, И, ИЛИ и исключающее ИЛИ."
             : "Added a Telegram block for sending messages and files with a protected token, plus NOT, AND, OR and exclusive OR conditions.") +
         "\r\n\r\nv1.3.1\r\n" + (UiLanguage.Code == "ru"

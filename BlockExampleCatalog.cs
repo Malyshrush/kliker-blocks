@@ -422,12 +422,24 @@ internal static class BlockExampleCatalog
                 ru += " Замените адрес на свой тестовый сервер; POST отправит тело серверу только после запуска.";
                 en += " Replace the URL with your own test server; POST sends the body only when you run the graph.";
                 break;
+            case "TelegramPersonal":
+                Set("ChatId", "me"); Set("Action", "Сообщение");
+                Set("Message", UiLanguage.Code == "ru" ? "Проверка отправки" : "Send test");
+                ru += " Подключите личный аккаунт в настройках. После запуска сообщение уйдёт в Избранное.";
+                en += " Connect your personal account in settings. Running sends a message to Saved Messages.";
+                break;
+            case "TelegramBusiness":
+                Set("ChatId", "123456789"); Set("Action", "Сообщение");
+                Set("Message", UiLanguage.Code == "ru" ? "Ответ готов" : "Reply ready");
+                ru += " Выберите сохранённого бизнес-бота и замените ID на разрешённый личный чат. При запуске отправляется реальное сообщение.";
+                en += " Select a saved business bot and replace the ID with an eligible private chat. Running sends a real message.";
+                break;
             case "TelegramSend":
                 Set("ChatId", "@your_channel");
                 Set("Action", "Сообщение");
-                Set("Message", UiLanguage.Code == "ru" ? "Отчёт готов: ${report}" : "Report ready: ${report}");
-                ru += " Перед запуском настройте токен, замените @your_channel на свой чат и задайте report. Запуск отправит реальное сообщение в Telegram.";
-                en += " Before running, configure a bot token, replace @your_channel with your chat and set report. Running sends a real Telegram message.";
+                Set("Message", UiLanguage.Code == "ru" ? "Отчёт готов" : "Report ready");
+                ru += " Перед запуском сохраните токен под именем, выберите бота в блоке и замените @your_channel на свой чат. Запуск отправит реальное сообщение в Telegram.";
+                en += " Before running, save a named bot token, select the bot in the block and replace @your_channel with your chat. Running sends a real Telegram message.";
                 break;
             case "JsonValue": Set("Json", "{\"user\":{\"name\":\"Alex\"}}"); Set("Path", "user.name"); break;
             case "WaitEvent": Set("TimeoutMs", "3000"); break;
