@@ -367,6 +367,8 @@ internal static class SelfTest
         TestDisplayedBranding();
         TestInstalledProgramCatalog();
         TestHelpGraphExamples();
+        TestCreateFile();
+        FileOperationsSmoke.Run().GetAwaiter().GetResult();
         TestEditorInsertionAndMove();
         TestGraphAppearanceAndRouting();
         TestNewAutomation();
@@ -4200,6 +4202,50 @@ internal static class SelfTest
     }
 
     public static void RunLogicExampleSmoke() => TestHelpGraphExamples();
+
+    private static void TestCreateFile()
+    {
+        var folder = Directory.CreateTempSubdirectory("kliker-create-file-");
+        try
+        {
+            foreach (var language in new[] { "ru", "en" })
+            {
+                UiLanguage.Configure(language);
+                var nodes = GraphCodeCodec.Parse(BlockExampleCatalog.For("CreateFile").Code);
+                var create = nodes.Single(node => node.Kind == "CreateFile");
+                create.Values["Path"] = "reports/${name}.custom";
+                create.Values["Content"] = "Первая строка\n${value}";
+                var project = new ProjectModel { Nodes = nodes, VariableNamesAsciiOnly = true };
+                var messages = new List<string>();
+                var inputs = new Dictionary<string, string> { ["name"] = language, ["value"] = "second line" };
+                void Run() => new Runner(project, messages.Add, (_, _) => { }, folder.FullName)
+                    .RunAsync(CancellationToken.None, initialValues: inputs).GetAwaiter().GetResult();
+
+                Run();
+                var expectedPath = Path.Combine(folder.FullName, "reports", language + ".custom");
+                var expectedBytes = Encoding.UTF8.GetBytes("Первая строка\nsecond line");
+                Assert(File.ReadAllBytes(expectedPath).SequenceEqual(expectedBytes), "create file writes UTF-8 bytes with variables and no BOM");
+                Assert(messages.Contains((language == "ru" ? "Готовый файл: " : "Created file: ") + expectedPath),
+                    "create file makes the full path available to the next block");
+                Assert(messages.All(message => !message.Contains("second line", StringComparison.Ordinal)),
+                    "create file excludes resolved contents from the execution trace");
+                inputs["value"] = "replacement";
+                try { Run(); throw new Exception("Existing file was accepted"); }
+                catch (IOException error) when (error.Message.StartsWith(language == "ru"
+                    ? "Файл или папка уже существует:" : "A file or folder already exists:", StringComparison.Ordinal)) { }
+                Assert(File.ReadAllBytes(expectedPath).SequenceEqual(expectedBytes), "create file preserves an existing destination");
+                Assert(!Directory.EnumerateFiles(Path.GetDirectoryName(expectedPath)!, "*.tmp").Any(), "temporary file is removed after a conflict");
+            }
+            var emptyPath = DataTools.CreateFile("no-extension", folder.FullName, "");
+            Assert(new FileInfo(emptyPath).Length == 0 && Path.GetExtension(emptyPath) == "", "empty file can be created without an extension");
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+            UiLanguage.Configure("ru");
+        }
+        Console.WriteLine("Create file tests passed (RU/EN).");
+    }
 
     private static void TestHelpGraphExamples()
     {

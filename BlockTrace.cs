@@ -15,7 +15,8 @@ internal static class BlockTrace
             return Prefix(original) + (UiLanguage.Code == "ru" ? " — данные Telegram скрыты." : " — Telegram data hidden.");
         var labels = BlockCatalog.Get(original.Kind).Fields.ToDictionary(field => field.Key,
             field => UiLanguage.T(field.Label), StringComparer.Ordinal);
-        var parameters = string.Join(", ", resolved.Values.Select(entry =>
+        var parameters = string.Join(", ", resolved.Values.Where(entry =>
+            (original.Kind, entry.Key) is not (("CreateFile", "Content") or ("DownloadFile", "Url"))).Select(entry =>
             (labels.TryGetValue(entry.Key, out var label) ? label : entry.Key) + "=" + Quote(entry.Value)));
         var changesText = changes.Count == 0
             ? Word("нет", "none", "aucune", "ninguno", "无", "keine")

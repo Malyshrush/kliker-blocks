@@ -349,7 +349,7 @@ internal sealed class Runner(ProjectModel project, Action<string> log, Action<in
     }
 
     private static bool IsBooleanCondition(string kind) => kind is
-        "IfVariable" or "IfExpression" or "IfMoved" or "IfPixel" or "IfKeyDown" or "IfWindow" or "LanguagePair";
+        "IfVariable" or "IfExpression" or "IfMoved" or "IfPixel" or "IfKeyDown" or "IfWindow" or "LanguagePair" or "IfPathExists";
 
     private Guid? LogicNext(BlockNode node, string port)
     {
@@ -755,6 +755,61 @@ internal sealed class Runner(ProjectModel project, Action<string> log, Action<in
                     var savedPath = TextFileEditing.Edit(path, output, node);
                     _variables.Set(node.Value("Result"), savedPath);
                     log((UiLanguage.Code == "ru" ? "Текст сохранён: " : "Text saved: ") + savedPath);
+                    current = node.Link("Далее");
+                    break;
+                }
+                case "CreateFile":
+                {
+                    var result = node.Value("Result");
+                    if (!VariableNameRules.IsAscii(result))
+                        throw new InvalidOperationException(UiLanguage.T("Укажите имя переменной для пути созданного файла."));
+                    var path = DataTools.CreateFile(node.Value("Path"), _baseDirectory, node.Value("Content"));
+                    _variables.Set(result, path);
+                    log(UiLanguage.T("Создан файл:") + " " + path);
+                    current = node.Link("Далее");
+                    break;
+                }
+                case "IfPathExists":
+                {
+                    var path = FileOperations.Resolve(node.Value("Path"), _baseDirectory);
+                    var exists = FileOperations.Exists(path, node.Value("Kind"));
+                    ReportIndicatorCondition(node, exists);
+                    traceOutput = exists ? "Да" : "Нет";
+                    current = node.Link(traceOutput);
+                    break;
+                }
+                case "CopyFile":
+                case "MoveFile":
+                case "CreateFolder":
+                case "DownloadFile":
+                case "ZipArchive":
+                case "DeleteFile":
+                case "HideFile":
+                case "HideFolder":
+                {
+                    var result = node.Value("Result");
+                    if (!VariableNameRules.IsAscii(result))
+                        throw new InvalidOperationException(UiLanguage.T("Укажите допустимое имя переменной результата."));
+                    string PathField(string key) => FileOperations.Resolve(node.Value(key), _baseDirectory);
+                    string path;
+                    try
+                    {
+                        path = node.Kind switch
+                        {
+                            "CopyFile" or "MoveFile" => await FileOperations.TransferAsync(PathField("Path"), PathField("OutputPath"), node.Kind == "MoveFile", cancel),
+                            "CreateFolder" => FileOperations.CreateFolder(PathField("Path")),
+                            "DownloadFile" => await FileOperations.DownloadAsync(node.Value("Url"), PathField("OutputPath"), node.Int("TimeoutMs", 60000), cancel),
+                            "ZipArchive" => await FileOperations.ZipAsync(PathField("Path"), PathField("OutputPath"), node.Value("Action"), cancel),
+                            "DeleteFile" => FileOperations.Delete(PathField("Path")),
+                            _ => FileOperations.SetHidden(PathField("Path"), node.Kind == "HideFolder", node.Value("Hidden"))
+                        };
+                    }
+                    catch (Exception error) when (error is UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                    {
+                        throw new IOException(UiLanguage.T("Не удалось выполнить операцию. Проверьте путь и права доступа."), error);
+                    }
+                    _variables.Set(result, path);
+                    log(UiLanguage.Format("Операция выполнена: {0}", path));
                     current = node.Link("Далее");
                     break;
                 }

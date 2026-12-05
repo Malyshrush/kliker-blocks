@@ -9,10 +9,15 @@ internal static class BlockPathPicker
         var action = node.Value("Action");
         return (node.Kind, key) switch
         {
+            ("IfPathExists", "Path") when node.Value("Kind") == "Папка" => Mode.Folder,
+            ("CreateFolder" or "HideFolder", "Path") => Mode.Folder,
+            ("ZipArchive", "Path") when action == "Упаковать папку" => Mode.Folder,
+            ("CopyFile" or "MoveFile" or "DownloadFile" or "ZipArchive", "OutputPath") => Mode.Save,
+            ("IfPathExists" or "CopyFile" or "MoveFile" or "ZipArchive" or "HideFile" or "DeleteFile", "Path") => Mode.Open,
             ("DirectoryList", "Path") or ("FileQueue", "Folder") => Mode.Folder,
             ("DirectoryList", "Pattern") => Mode.FolderWithMask,
             ("LogFile", "Path") => Mode.ProjectFileName,
-            ("Screenshot" or "BufferSave" or "Checkpoint", "Path") or ("CsvTable" or "EditFileLine" or "EditFileText", "OutputPath") or
+            ("CreateFile" or "Screenshot" or "BufferSave" or "Checkpoint", "Path") or ("CsvTable" or "EditFileLine" or "EditFileText", "OutputPath") or
                 ("FileQueue", "StatePath") or ("WaitEvent", "Path") => Mode.Save,
             ("Note", "Path") when action == "Сохранить" => Mode.Save,
             ("TextFileArray", "Path") when action == "Записать массив" => Mode.Save,
@@ -60,7 +65,7 @@ internal static class BlockPathPicker
         }
 
         using FileDialog dialog = mode is Mode.Save or Mode.ProjectFileName
-            ? new SaveFileDialog { OverwritePrompt = false }
+            ? new SaveFileDialog { OverwritePrompt = false, AddExtension = node.Kind is not ("CreateFile" or "CopyFile" or "MoveFile" or "DownloadFile" or "ZipArchive") }
             : new OpenFileDialog { CheckFileExists = true };
         dialog.InitialDirectory = mode == Mode.ProjectFileName ? projectFolder : directory;
         dialog.FileName = name;
@@ -94,6 +99,7 @@ internal static class BlockPathPicker
             ("PlaySound", _) => "WAV (*.wav)|*.wav",
             ("Checkpoint", _) or ("FileQueue", "StatePath") => "JSON (*.json)|*.json",
             ("IniFile", _) => "INI (*.ini)|*.ini",
+            ("ZipArchive", "Path") or ("ZipArchive", "OutputPath") => "",
             _ => ""
         };
         return filter.Length == 0 ? all : filter + "|" + all;

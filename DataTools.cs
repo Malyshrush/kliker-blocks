@@ -7,6 +7,47 @@ internal static class DataTools
     private const long MaxTextBytes = 8 * 1024 * 1024;
     private static readonly HttpClient Client = new();
 
+    public static string CreateFile(string value, string baseDirectory, string content)
+    {
+        string path;
+        try { path = FileOperations.Resolve(value, baseDirectory); }
+        catch (IOException error)
+        { throw new IOException(UiLanguage.T("Укажите допустимый путь для создания файла."), error); }
+
+        var directory = Path.GetDirectoryName(path);
+        if (directory is null || Path.GetFileName(path).Length == 0 || Path.GetFileName(path).Contains(':'))
+            throw new IOException(UiLanguage.T("Укажите допустимый путь для создания файла."));
+
+        string? temporary = null;
+        try
+        {
+            Directory.CreateDirectory(directory);
+            var stagingPath = Path.Combine(directory, $".kliker-{Guid.NewGuid():N}.tmp");
+            using (var stream = new FileStream(stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                temporary = stagingPath;
+                using var writer = new StreamWriter(stream, new UTF8Encoding(false, true));
+                writer.Write(content);
+            }
+            File.Move(stagingPath, path, overwrite: false);
+            temporary = null;
+            return path;
+        }
+        catch (IOException error) when (File.Exists(path) || Directory.Exists(path))
+        { throw new IOException(UiLanguage.Format("Файл или папка уже существует: {0}", path), error); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        { throw new IOException(UiLanguage.Format("Не удалось создать файл: {0}", path), error); }
+        finally
+        {
+            if (temporary is not null)
+            {
+                try { File.Delete(temporary); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                { System.Diagnostics.Debug.WriteLine("File creation: could not remove temporary file."); }
+            }
+        }
+    }
+
     private static string[] ReadLines(string path)
     {
         if (!File.Exists(path)) return [];

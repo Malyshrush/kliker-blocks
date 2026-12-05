@@ -39,6 +39,17 @@ internal static class BlockExampleCatalog
             Link(start, "Далее", init);
             before = init;
         }
+        else if (kind is "IfPathExists" or "CopyFile" or "MoveFile" or "ZipArchive" or "DeleteFile" or "HideFile" or "HideFolder")
+        {
+            var seed = Add(kind == "HideFolder" ? "CreateFolder" : "CreateFile", 1);
+            seed.Values["Path"] = kind == "HideFolder" ? "file-block-demo/hidden" : "file-block-demo/sample.txt";
+            if (seed.Kind == "CreateFile") seed.Values["Content"] = "Kliker Blocks";
+            featured.Values["Path"] = seed.Kind == "CreateFolder" ? "${created_folder}" : "${created_file}";
+            Link(start, "Далее", seed);
+            before = seed;
+            noteRu += " Запускайте в тестовой папке проекта. Пример сначала подготавливает свой файл или папку.";
+            noteEn += " Run in a test project folder. The example first prepares its own file or folder.";
+        }
         else if (kind == "ClipboardGet")
         {
             var seed = Add("ClipboardSet", 1);
@@ -147,6 +158,11 @@ internal static class BlockExampleCatalog
 
         switch (kind)
         {
+            case "IfPathExists":
+                featured.Values["Kind"] = "Файл";
+                Link(featured, "Да", Say("Файл существует", "File exists", 3));
+                Link(featured, "Нет", Say("Файл не найден", "File not found", 3, 1));
+                break;
             case "Start":
                 Link(start, "Далее", Say("Граф начался со Старт", "The graph started at Start", 1));
                 break;
@@ -327,6 +343,25 @@ internal static class BlockExampleCatalog
                 ru += " Перед запуском выберите существующий тестовый текстовый файл. Для сохранения копии задайте выходной путь.";
                 en += " Select an existing test text file before running. Set an output path to save a copy.";
                 break;
+            case "CreateFile":
+                Set("Path", "reports/KlikerBlocks-help-example.json");
+                Set("Content", "{\n  \"status\": \"ok\"\n}");
+                ru += " В папке проекта появится reports/KlikerBlocks-help-example.json. Для повторного запуска укажите новое имя файла.";
+                en += " The project folder will contain reports/KlikerBlocks-help-example.json. Choose a new file name before running again.";
+                break;
+            case "CopyFile": Set("OutputPath", "file-block-demo/copy.txt"); break;
+            case "MoveFile": Set("OutputPath", "file-block-demo/renamed.txt"); break;
+            case "CreateFolder": Set("Path", "file-block-demo/reports"); break;
+            case "DownloadFile":
+                Set("OutputPath", "file-block-demo/example.html");
+                ru += " Для скачивания нужен доступ к example.com.";
+                en += " Downloading requires access to example.com.";
+                break;
+            case "ZipArchive":
+                Set("Action", "Упаковать файл"); Set("OutputPath", "file-block-demo/reports.zip");
+                ru += " Чтобы распаковать архив, передайте его путь ${zip_result} следующему блоку ZIP и укажите новую папку.";
+                en += " To extract it, pass ${zip_result} to another ZIP block and choose a new folder.";
+                break;
             case "TextFile": Set("Path", "KlikerBlocks-help-example.txt"); Set("Action", "Добавить строку"); Set("Value", "Hello from Kliker Blocks"); break;
             case "CsvTable":
                 Set("Path", "KlikerBlocks-help-example.csv");
@@ -501,6 +536,15 @@ internal static class BlockExampleCatalog
     {
         "SetVariable" or "DefineVariable" or "SetVariableByName" or "MathVariable" => "Значение counter: ${counter}",
         "ClipboardGet" => "Прочитано из буфера: ${text}",
+        "CreateFile" => "Готовый файл: ${created_file}",
+        "CopyFile" => "Путь копии: ${copied_file}",
+        "MoveFile" => "Новый путь: ${moved_file}",
+        "CreateFolder" => "Папка создана: ${created_folder}",
+        "DownloadFile" => "Файл скачан: ${downloaded_file}",
+        "ZipArchive" => "Результат ZIP: ${zip_result}",
+        "DeleteFile" => "Файл удалён: ${deleted_file}",
+        "HideFile" => "Видимость файла изменена: ${hidden_file}",
+        "HideFolder" => "Видимость папки изменена: ${hidden_folder}",
         "TextFile" or "IniFile" => "Операция с файлом выполнена; результат: ${result}",
         "CsvTable" => "Результат CSV: ${csv_result}",
         "ExcelTable" => "Результат Excel: ${excel_result}",
@@ -533,6 +577,15 @@ internal static class BlockExampleCatalog
     {
         "SetVariable" or "DefineVariable" or "SetVariableByName" or "MathVariable" => "counter value: ${counter}",
         "ClipboardGet" => "Clipboard text: ${text}",
+        "CreateFile" => "Created file: ${created_file}",
+        "CopyFile" => "Copy path: ${copied_file}",
+        "MoveFile" => "New path: ${moved_file}",
+        "CreateFolder" => "Created folder: ${created_folder}",
+        "DownloadFile" => "Downloaded file: ${downloaded_file}",
+        "ZipArchive" => "ZIP result: ${zip_result}",
+        "DeleteFile" => "Deleted file: ${deleted_file}",
+        "HideFile" => "File visibility changed: ${hidden_file}",
+        "HideFolder" => "Folder visibility changed: ${hidden_folder}",
         "TextFile" or "IniFile" => "File operation completed; result: ${result}",
         "CsvTable" => "CSV result: ${csv_result}",
         "ExcelTable" => "Excel result: ${excel_result}",

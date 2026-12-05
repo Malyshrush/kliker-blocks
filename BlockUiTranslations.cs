@@ -27,6 +27,65 @@ internal static class BlockUiTranslations
     }
 
     private const string Data = """
+Если файл или папка существует|If file or folder exists|If file or folder exists|If file or folder exists|If file or folder exists
+Проверить наличие файла или папки|Check whether a file or folder exists|Check whether a file or folder exists|Check whether a file or folder exists|Check whether a file or folder exists
+Путь к файлу или папке|File or folder path|File or folder path|File or folder path|File or folder path
+Что проверить|What to check|What to check|What to check|What to check
+Файл или папка|File or folder|File or folder|File or folder|File or folder
+Папка|Folder|Folder|Folder|Folder
+Копировать файл|Copy file|Copy file|Copy file|Copy file
+Скопировать файл по новому пути|Copy a file to a new path|Copy a file to a new path|Copy a file to a new path|Copy a file to a new path
+Путь к исходному файлу|Source file path|Source file path|Source file path|Source file path
+Путь к новому файлу|New file path|New file path|New file path|New file path
+Переместить или переименовать файл|Move or rename file|Move or rename file|Move or rename file|Move or rename file
+Перенести файл или изменить его имя|Move a file or change its name|Move a file or change its name|Move a file or change its name|Move a file or change its name
+Создать папку|Create folder|Create folder|Create folder|Create folder
+Создать папку и недостающие родительские папки|Create a folder and any missing parent folders|Create a folder and any missing parent folders|Create a folder and any missing parent folders|Create a folder and any missing parent folders
+Путь к папке|Folder path|Folder path|Folder path|Folder path
+Переменная пути папки|Folder path variable|Folder path variable|Folder path variable|Folder path variable
+Скачать файл по URL|Download file from URL|Download file from URL|Download file from URL|Download file from URL
+Сохранить ответ HTTP или HTTPS в файл|Save an HTTP or HTTPS response as a file|Save an HTTP or HTTPS response as a file|Save an HTTP or HTTPS response as a file|Save an HTTP or HTTPS response as a file
+Упаковать или распаковать ZIP|Create or extract ZIP|Create or extract ZIP|Create or extract ZIP|Create or extract ZIP
+Собрать ZIP из файла или папки либо извлечь архив|Pack a file or folder into a ZIP or extract an archive|Pack a file or folder into a ZIP or extract an archive|Pack a file or folder into a ZIP or extract an archive|Pack a file or folder into a ZIP or extract an archive
+Упаковать папку|Pack folder|Pack folder|Pack folder|Pack folder
+Упаковать файл|Pack file|Pack file|Pack file|Pack file
+Распаковать ZIP|Extract ZIP|Extract ZIP|Extract ZIP|Extract ZIP
+Путь к архиву или новой папке|Archive or new folder path|Archive or new folder path|Archive or new folder path|Archive or new folder path
+Переменная пути результата|Result path variable|Result path variable|Result path variable|Result path variable
+Удалить один файл без корзины|Permanently delete one file|Permanently delete one file|Permanently delete one file|Permanently delete one file
+Скрыть файл|Hide file|Hide file|Hide file|Hide file
+Изменить атрибут «Скрытый» у файла|Change a file's Hidden attribute|Change a file's Hidden attribute|Change a file's Hidden attribute|Change a file's Hidden attribute
+Сделать скрытым|Set file to hidden|Set file to hidden|Set file to hidden|Set file to hidden
+Скрыть папку|Hide folder|Hide folder|Hide folder|Hide folder
+Изменить атрибут «Скрытый» у папки|Change a folder's Hidden attribute|Change a folder's Hidden attribute|Change a folder's Hidden attribute|Change a folder's Hidden attribute
+Сделать скрытой|Set folder to hidden|Set folder to hidden|Set folder to hidden|Set folder to hidden
+Укажите допустимое имя переменной результата.|Enter a valid result variable name.|Enter a valid result variable name.|Enter a valid result variable name.|Enter a valid result variable name.
+Не удалось выполнить операцию. Проверьте путь и права доступа.|Could not complete the operation. Check the path and access permissions.|Could not complete the operation. Check the path and access permissions.|Could not complete the operation. Check the path and access permissions.|Could not complete the operation. Check the path and access permissions.
+Операция выполнена: {0}|Operation completed: {0}|Operation completed: {0}|Operation completed: {0}|Operation completed: {0}
+Укажите допустимый путь к файлу или папке.|Enter a valid file or folder path.|Enter a valid file or folder path.|Enter a valid file or folder path.|Enter a valid file or folder path.
+Выберите тип проверяемого объекта.|Select the type of item to check.|Select the type of item to check.|Select the type of item to check.|Select the type of item to check.
+Файл или папка не найдены: {0}|File or folder not found: {0}|File or folder not found: {0}|File or folder not found: {0}|File or folder not found: {0}
+Путь указывает на объект другого типа: {0}|The path points to a different type of item: {0}|The path points to a different type of item: {0}|The path points to a different type of item: {0}|The path points to a different type of item: {0}
+Выберите «Да» или «Нет» для атрибута скрытия.|Select Yes or No for the Hidden attribute.|Select Yes or No for the Hidden attribute.|Select Yes or No for the Hidden attribute.|Select Yes or No for the Hidden attribute.
+Укажите URL HTTP или HTTPS без данных для входа.|Enter an HTTP or HTTPS URL without login credentials.|Enter an HTTP or HTTPS URL without login credentials.|Enter an HTTP or HTTPS URL without login credentials.|Enter an HTTP or HTTPS URL without login credentials.
+Сервер отклонил загрузку файла: HTTP {0}.|The server rejected the download: HTTP {0}.|The server rejected the download: HTTP {0}.|The server rejected the download: HTTP {0}.|The server rejected the download: HTTP {0}.
+Истекло время скачивания файла.|The file download timed out.|The file download timed out.|The file download timed out.|The file download timed out.
+Не удалось скачать файл по указанному URL.|Could not download the file from the specified URL.|Could not download the file from the specified URL.|Could not download the file from the specified URL.|Could not download the file from the specified URL.
+Выберите действие с ZIP-архивом.|Select a ZIP archive action.|Select a ZIP archive action.|Select a ZIP archive action.|Select a ZIP archive action.
+Выберите обычный источник и путь к ZIP вне исходной папки.|Choose a regular source and a ZIP path outside the source folder.|Choose a regular source and a ZIP path outside the source folder.|Choose a regular source and a ZIP path outside the source folder.|Choose a regular source and a ZIP path outside the source folder.
+В ZIP допускается не более 10 000 элементов.|A ZIP archive can contain at most 10,000 entries.|A ZIP archive can contain at most 10,000 entries.|A ZIP archive can contain at most 10,000 entries.|A ZIP archive can contain at most 10,000 entries.
+В архиве ZIP есть недопустимый путь.|The ZIP archive contains an invalid path.|The ZIP archive contains an invalid path.|The ZIP archive contains an invalid path.|The ZIP archive contains an invalid path.
+Файл получен не полностью.|The file was not received in full.|The file was not received in full.|The file was not received in full.|The file was not received in full.
+Объём данных превышает 512 МиБ.|The data exceeds 512 MiB.|The data exceeds 512 MiB.|The data exceeds 512 MiB.|The data exceeds 512 MiB.
+Создать файл|Create file|Create file|Create file|Create file
+Создать пустой файл или записать текст UTF-8|Create an empty file or write UTF-8 text|Create an empty file or write UTF-8 text|Create an empty file or write UTF-8 text|Create an empty file or write UTF-8 text
+Содержимое файла (пусто — создать пустой файл)|File contents (blank creates an empty file)|File contents (blank creates an empty file)|File contents (blank creates an empty file)|File contents (blank creates an empty file)
+Переменная пути файла|File path variable|File path variable|File path variable|File path variable
+Создан файл:|File created:|File created:|File created:|File created:
+Укажите имя переменной для пути созданного файла.|Enter a variable name for the created file path.|Enter a variable name for the created file path.|Enter a variable name for the created file path.|Enter a variable name for the created file path.
+Укажите допустимый путь для создания файла.|Enter a valid path for the new file.|Enter a valid path for the new file.|Enter a valid path for the new file.|Enter a valid path for the new file.
+Файл или папка уже существует: {0}|A file or folder already exists: {0}|A file or folder already exists: {0}|A file or folder already exists: {0}|A file or folder already exists: {0}
+Не удалось создать файл: {0}|Could not create file: {0}|Could not create file: {0}|Could not create file: {0}|Could not create file: {0}
 Прочитать QR- или штрихкод|Read QR or barcode|Read QR or barcode|Read QR or barcode|Read QR or barcode
 Распознаёт код на экране или в файле|Recognizes a code on screen or in a file|Recognizes a code on screen or in a file|Recognizes a code on screen or in a file|Recognizes a code on screen or in a file
 Файл изображения (пусто = экран)|Image file (empty = screen)|Image file (empty = screen)|Image file (empty = screen)|Image file (empty = screen)

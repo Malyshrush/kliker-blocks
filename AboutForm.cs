@@ -63,6 +63,9 @@ internal sealed class AboutForm : Form
         result.AppendLine("• " + (UiLanguage.Code == "ru" ? "Компактное меню и адаптивное главное окно сохраняют доступ к свойствам и журналу." : "A compact menu and adaptive main window keep properties and the journal accessible."));
         result.AppendLine("• " + (UiLanguage.Code == "ru" ? "Снимки можно закреплять как заметки, скрывать области, сравнивать; фигуры поддерживают заливку с прозрачностью. Блок читает QR- и штрихкоды." : "Pin screenshots as notes, cover areas and compare images; shapes support transparent fills. A block reads QR codes and barcodes."));
         result.AppendLine("• " + (UiLanguage.Code == "ru" ? "Telegram: несколько именованных ботов, личный аккаунт, бизнес-подключение и HTML-виджеты. Редактор снимков: копирование всего снимка или области и скругление углов фигур." : "Telegram: multiple named bots, personal account, business connection and HTML widgets. Screenshot editor: copy the image or an area and round shape corners."));
+        result.AppendLine("• " + (UiLanguage.Code == "ru"
+            ? "Файловые блоки проверяют пути, создают файлы и папки, копируют, перемещают, удаляют, скачивают, меняют видимость и работают с ZIP."
+            : "File blocks check paths, create files and folders, copy, move, delete, download, change visibility, and handle ZIP archives."));
         result.AppendLine().AppendLine(copy.BlocksHeading + " (" + BlockCatalog.All.Length + ")");
         foreach (var group in BlockCatalog.All.GroupBy(spec => MainForm.CategoryFor(spec.Kind))
                      .OrderBy(group => MainForm.CategoryOrder(group.Key)))
@@ -76,6 +79,9 @@ internal sealed class AboutForm : Form
 
     private static string BuildReleases(Copy copy) =>
         "v" + AppIdentity.VersionLabel + "\r\n" + (UiLanguage.Code == "ru"
+            ? "Добавлены блоки файловых операций, скачивания и работы с ZIP."
+            : "Added blocks for file operations, downloads and ZIP archives.") +
+        "\r\n\r\nv1.3.4\r\n" + (UiLanguage.Code == "ru"
             ? "Повторная загрузка обновления при обрыве соединения и понятное сообщение об ошибке."
             : "Retry update downloads after connection interruptions and show a clear error.") +
         "\r\n\r\nv1.3.3\r\n" + (UiLanguage.Code == "ru"
