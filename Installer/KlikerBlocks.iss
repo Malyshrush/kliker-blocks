@@ -1,5 +1,5 @@
-#define AppVersion "1.3.5"
-#define AppVersionCompact "135"
+#define AppVersion "1.3.6"
+#define AppVersionCompact "136"
 #define AppName "Kliker Blocks"
 #ifndef CandidateSuffix
   #define CandidateSuffix ""
@@ -82,7 +82,7 @@ Name: "autostart"; Description: "{cm:Autostart}"; Flags: unchecked
 Name: "taskbartip"; Description: "{cm:TaskbarTip}"; Flags: unchecked
 
 [Files]
-Source: "..\installer-payload-v{#AppVersionCompact}{#CandidateSuffix}-candidate-{#BuildArch}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\installer-payload-v{#AppVersionCompact}{#CandidateSuffix}-candidate-{#BuildArch}\*"; DestDir: "{app}"; Excludes: "ai-settings.json,ai-settings.json.*"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 #if SmokeTest == "1"

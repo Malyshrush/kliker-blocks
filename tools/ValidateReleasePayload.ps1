@@ -32,7 +32,7 @@ if (-not $LocalCandidate) {
 }
 function Test-Entry([string]$relative) {
     $name = $relative.Replace('\', '/')
-    if ($name -match '(^|/)(computer-capabilities\.json|\.env|appsettings?\.json|LanguageModels|Showcase)(/|$)' -or
+    if ($name -match '(^|/)(computer-capabilities\.json|\.env|appsettings?\.json|ai-settings\.json(\.[^/]*)?|LanguageModels|Showcase)(/|$)' -or
         $name -match '\.(log|tmp|bak|ps1|cs)$') { throw "Generated or private file in release: $name" }
     $parts = $name.Split('/')
     if ($parts.Length -eq 1) {

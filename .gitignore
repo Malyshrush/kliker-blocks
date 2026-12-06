@@ -9,3 +9,6 @@ Assets/TranslationRuntime/
 .vs/
 *.log
 .env
+ai-settings.json
+ai-settings.json.*
+kliker-ai-*.jsonl

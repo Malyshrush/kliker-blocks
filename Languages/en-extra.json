@@ -298,7 +298,7 @@
     "Для перевода справки установите локальную модель ru → {0} и движок argostranslate. Ошибка: {1}\n\nРусский оригинал:\n\n{2}": "To translate help, install the local ru → {0} model and argostranslate. Error: {1}\n\nRussian original:\n\n{2}",
     "Общие сведения": "Overview", "Обзор Kliker Blocks": "Kliker Blocks overview", "Работа со сценарием": "Scenario operation",
     "Панель, пауза и трей": "Panel, pause and tray", "Запуск и остановка": "Run and stop", "Визуальные блоки и связи": "Visual blocks and links",
-    "Текстовый код Kliker Blocks": "Kliker Blocks text code", "Переменные и массивы": "Variables and arrays", "Журнал": "Journal",
+    "Текстовый код Kliker Blocks": "Kliker Blocks text code", "Создание графа с ИИ": "Generate a graph with AI", "Переменные и массивы": "Variables and arrays", "Журнал": "Journal",
     "Журнал и запись в файл": "Journal and file logging",
     "Захват и макросы": "Capture and macros", "Снимки и образы": "Screenshots and templates", "Запись макросов": "Macro recording",
     "Слежение и индикатор": "Tracking and indicator", "Слежение за курсором": "Cursor tracking", "Индикатор сценария": "Scenario indicator",

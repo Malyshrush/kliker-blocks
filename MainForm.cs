@@ -251,6 +251,11 @@ internal sealed class MainForm : Form
         settingsMenu.DropDownItems.Add(languagesMenu);
         AddMenuItem(settingsMenu, "Telegram Bot API…", (_, _) => ConfigureTelegramBot());
         AddMenuItem(settingsMenu, "Telegram Личное…", (_, _) => { using var dialog = new TelegramPersonalSettingsForm(); dialog.ShowDialog(this); });
+        settingsMenu.DropDownItems.Add(AiGraphText.Local("ИИ…", "AI…"), null, (_, _) =>
+        {
+            using var dialog = new AiGraphSettingsForm(AiGraphSettings.Local);
+            dialog.ShowDialog(this);
+        });
         menu.Items.AddRange([fileMenu, editorMenu, blocksMenu, CreateGraphLibraryMenu(), scenarioMenu, toolsMenu, settingsMenu, helpMenu]);
         foreach (ToolStripMenuItem item in menu.Items)
         {
@@ -413,6 +418,7 @@ internal sealed class MainForm : Form
         shareButton.Click += (_, _) => ShareProject();
         modeBar.Items.Add(new ToolStripSeparator());
         modeBar.Items.Add(shareButton);
+        modeBar.Items.Add(CreateAiGraphButton());
         var editorPopout = new Button
         {
             Text = "↗", Width = 28, Height = 28, FlatStyle = FlatStyle.Flat,
@@ -1079,11 +1085,16 @@ internal sealed class MainForm : Form
             if (dialog.ShowDialog(this) != DialogResult.OK || dialog.InstallerPath is null) return;
             var backup = AppUpdates.BackupGraph(_project, _file, _codeDirty ? _graphCode.Text : null);
             AppendLog(UiLanguage.Format("Резервная копия графа: {0}", backup));
-            Process.Start(new ProcessStartInfo(dialog.InstallerPath)
+            var installer = new ProcessStartInfo(dialog.InstallerPath)
             {
-                UseShellExecute = true,
-                Arguments = "/CLOSEAPPLICATIONS /RESTARTAPPLICATIONS"
-            });
+                UseShellExecute = true
+            };
+            installer.ArgumentList.Add("/CLOSEAPPLICATIONS");
+            installer.ArgumentList.Add("/RESTARTAPPLICATIONS");
+            var installation = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+            if (File.Exists(Path.Combine(installation, "unins000.exe")))
+                installer.ArgumentList.Add("/DIR=" + installation);
+            Process.Start(installer);
             ExitApplication();
         }
         catch (Exception error)
@@ -1705,6 +1716,40 @@ internal sealed class MainForm : Form
         RecordGraphChange();
     }
 
+    private ToolStripButton CreateAiGraphButton(Form? owner = null)
+    {
+        var button = new ToolStripButton(AiGraphText.Local("ИИ", "AI"))
+        {
+            Alignment = ToolStripItemAlignment.Right, Overflow = ToolStripItemOverflow.Never,
+            Padding = new Padding(10, 1, 10, 1), Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+            ToolTipText = AiGraphText.Local("Создать граф с ИИ", "Generate a graph with AI")
+        };
+        button.Click += (_, _) => ShowAiGraph(owner ?? this);
+        return button;
+    }
+
+    private void ShowAiGraph(Form owner)
+    {
+        bool CanInsert()
+        {
+            if (_cancel is null && _recorder is null && _showcaseWindow?.IsRunning != true) return true;
+            MessageBox.Show(owner, AiGraphText.Local("Остановите сценарий, демонстрацию или запись макроса перед вставкой графа.",
+                "Stop the scenario, demo, or macro recording before inserting a graph."), AiGraphText.Local("ИИ", "AI"));
+            return false;
+        }
+        if (!CanInsert()) return;
+        using var dialog = new AiGraphForm();
+        if (dialog.ShowDialog(owner) != DialogResult.OK || dialog.GeneratedCode is not { } code) return;
+        if (_codeDirty && MessageBox.Show(owner,
+                AiGraphText.Local("Заменить несохранённые правки в редакторе кода?", "Replace unapplied changes in the code editor?"),
+                AiGraphText.Local("ИИ", "AI"), MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        if (!CanInsert() || !SwitchEditorView(true)) return;
+        _graphCode.Text = code;
+        _graphCode.SelectionStart = 0;
+        _graphCode.Focus();
+    }
+
     private void ShowEditorWindow()
     {
         if (_codeViewActive && !SwitchEditorView(false)) return;
@@ -1718,6 +1763,9 @@ internal sealed class MainForm : Form
         };
         var host = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = _graph.BackColor };
         window.Controls.Add(host);
+        var toolbar = new ToolStrip { Dock = DockStyle.Top, GripStyle = ToolStripGripStyle.Hidden };
+        toolbar.Items.Add(CreateAiGraphButton(window));
+        window.Controls.Add(toolbar);
         window.KeyDown += HandleEditorKeys;
         _editorHost.Controls.Remove(_graph);
         host.Controls.Add(_graph);

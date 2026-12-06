@@ -50,6 +50,8 @@ internal static class MainWindowLayoutSmoke
             var tools = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == (language == "ru" ? "Инструменты" : "Tools"));
             var settings = menu.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == (language == "ru" ? "Настройки" : "Settings"));
             Check(tools.DropDownItems.Count >= 2 && settings.DropDownItems.Count >= 2, "grouped commands available");
+            var aiButton = children.OfType<ToolStrip>().SelectMany(t => t.Items.OfType<ToolStripButton>())
+                .Single(button => button.Text == (language == "ru" ? "ИИ" : "AI"));
             foreach (int width in new[] { 1500, 1100, 1000, 1300 })
             {
                 form.Width = width;
@@ -59,6 +61,8 @@ internal static class MainWindowLayoutSmoke
                 var log = logButton.RectangleToScreen(logButton.ClientRectangle);
                 Check(properties.Width >= 200 && client.Contains(properties), $"properties visible at {width}: {properties.Width}");
                 Check(log.Width >= 20 && client.Contains(log), $"journal button visible at {width}");
+                Check(aiButton.Alignment == ToolStripItemAlignment.Right && aiButton.Placement == ToolStripItemPlacement.Main &&
+                    aiButton.Bounds.Right <= aiButton.Owner!.ClientSize.Width, $"AI button visible at the top right at {width}");
                 Check(form.ClientSize.Width == form.Controls.OfType<TableLayoutPanel>().First().Width,
                     $"root fits the window at {width}");
             }

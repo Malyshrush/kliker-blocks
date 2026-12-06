@@ -348,7 +348,7 @@ internal sealed class Runner(ProjectModel project, Action<string> log, Action<in
         };
     }
 
-    private static bool IsBooleanCondition(string kind) => kind is
+    internal static bool IsBooleanCondition(string kind) => kind is
         "IfVariable" or "IfExpression" or "IfMoved" or "IfPixel" or "IfKeyDown" or "IfWindow" or "LanguagePair" or "IfPathExists";
 
     private Guid? LogicNext(BlockNode node, string port)
@@ -366,7 +366,7 @@ internal sealed class Runner(ProjectModel project, Action<string> log, Action<in
         return node.Link(port);
     }
 
-    private static bool IsLogicCondition(string kind) =>
+    internal static bool IsLogicCondition(string kind) =>
         kind is "IfNot" or "IfAnd" or "IfOr" or "IfOnly";
 
     private string? EvaluateLogicFunction(string name, IReadOnlyList<string> args)

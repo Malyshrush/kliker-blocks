@@ -63,6 +63,7 @@ internal static class SelfTest
     {
         UiLanguage.Configure("ru");
         TestUpdateRetry().GetAwaiter().GetResult();
+        AiGraphSmoke.Run();
         TextFileEditingSmoke.Run();
         ScreenshotEditorSmoke.Run();
         MainWindowLayoutSmoke.Run();

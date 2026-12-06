@@ -10,7 +10,8 @@ internal static class AppIdentity
 
     internal static string VersionLabelFor(Version? version) => version is null
         ? ""
-        : $"{version.Major}.{version.Minor}" + (version.Build >= 0 ? $".{version.Build}" : "");
+        : $"{version.Major}.{version.Minor}" + (version.Build >= 0 ? $".{version.Build}" : "") +
+            (version.Revision > 0 ? $".{version.Revision}" : "");
 
     internal static string TitleFor(Version? version) => version is null
         ? "Kliker Blocks"

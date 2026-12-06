@@ -8,6 +8,12 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.SequenceEqual(new[] { "--export-ai-system-prompt" }))
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            Console.Write(AiGraphGenerator.SystemPrompt);
+            return;
+        }
         if (args.Contains("--journal-ui-smoke"))
         {
             SelfTest.RunJournalUiSmoke();

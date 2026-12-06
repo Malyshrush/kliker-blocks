@@ -62,6 +62,8 @@ internal sealed class AboutForm : Form
         result.AppendLine("• " + (UiLanguage.Code == "ru" ? "Текст журнала можно выделять и копировать. В свойствах блоков есть выбор пути и вставка переменных графа." : "Select and copy journal text. Block properties offer path selection and graph variable insertion."));
         result.AppendLine("• " + (UiLanguage.Code == "ru" ? "Компактное меню и адаптивное главное окно сохраняют доступ к свойствам и журналу." : "A compact menu and adaptive main window keep properties and the journal accessible."));
         result.AppendLine("• " + (UiLanguage.Code == "ru" ? "Снимки можно закреплять как заметки, скрывать области, сравнивать; фигуры поддерживают заливку с прозрачностью. Блок читает QR- и штрихкоды." : "Pin screenshots as notes, cover areas and compare images; shapes support transparent fills. A block reads QR codes and barcodes."));
+        result.AppendLine("• " + AiGraphText.Local("Создание графа через OpenRouter, исправление с учётом истории и запись диагностики.",
+            "Generate a graph with OpenRouter, correct it using attempt history, and record diagnostics."));
         result.AppendLine("• " + (UiLanguage.Code == "ru" ? "Telegram: несколько именованных ботов, личный аккаунт, бизнес-подключение и HTML-виджеты. Редактор снимков: копирование всего снимка или области и скругление углов фигур." : "Telegram: multiple named bots, personal account, business connection and HTML widgets. Screenshot editor: copy the image or an area and round shape corners."));
         result.AppendLine("• " + (UiLanguage.Code == "ru"
             ? "Файловые блоки проверяют пути, создают файлы и папки, копируют, перемещают, удаляют, скачивают, меняют видимость и работают с ZIP."

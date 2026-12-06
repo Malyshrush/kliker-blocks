@@ -6,9 +6,16 @@ using System.Text.RegularExpressions;
 
 namespace KlikerBlocks;
 
-internal sealed class GraphCodeException(int line, string message) : Exception($"Строка {line}: {message}")
+internal enum GraphCodeIssue { Syntax, BlockDeclaration, UnknownBlock, InvalidString, BareValueStatement, InvalidValueStatement, InvalidLinkStatement, DuplicateLink, MissingEnd, ExtraEnd, UnknownTarget }
+
+internal sealed class GraphCodeException(int line, string message, GraphCodeIssue issue = GraphCodeIssue.Syntax,
+    string? field = null, long? column = null) : Exception($"Строка {line}: {message}")
 {
     public int LineNumber { get; } = line;
+    public GraphCodeIssue Issue { get; } = issue;
+    public string? Field { get; } = field;
+    public long? Column { get; } = column;
+    public string? BlockKind { get; init; }
 }
 
 internal static class GraphCodeCodec
@@ -28,6 +35,17 @@ internal static class GraphCodeCodec
     private static readonly Regex LinkStyle = new(
         "^style\\s+(?<key>\"(?:\\\\.|[^\"\\\\])*\")\\s*=\\s*(?<appearance>\\{.*\\})$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex WindowsPathText = new(
+        """^(?:[A-Za-z]:|%[A-Za-z_][A-Za-z_0-9]*%)\\[^"<>|?*\x00-\x1f]*$""",
+        RegexOptions.CultureInvariant);
+    private static readonly Regex InvalidJsonPathEscape = new(
+        """(?<!\\)(?:\\\\)*\\(?=[^"\\/bfnrtu])""", RegexOptions.CultureInvariant);
+    private static readonly Regex AmbiguousPathEscape = new(
+        """(?<!\\)(?:\\\\)*\\(?=[bfnrtu])""", RegexOptions.CultureInvariant);
+    private static readonly Regex BareField = new(
+        """^(?<field>[A-Za-z][A-Za-z0-9_]*)\s*=\s*(?<value>".*)$""", RegexOptions.CultureInvariant);
+    private static readonly Regex ValueFieldPrefix = new(
+        """^value\s+"(?<field>[A-Za-z][A-Za-z0-9_]*)"\s*=""", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     public static string Serialize(ProjectModel project)
     {
@@ -69,7 +87,7 @@ internal static class GraphCodeCodec
         return result.ToString();
     }
 
-    public static List<BlockNode> Parse(string code)
+    public static List<BlockNode> Parse(string code, Dictionary<BlockNode, int>? blockLines = null)
     {
         if (code.Length > MaxTextLength) throw new GraphCodeException(1, "Текст графа больше 1 МиБ.");
         var lines = code.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
@@ -86,15 +104,17 @@ internal static class GraphCodeCodec
             if (text.Length == 0 || text.StartsWith('#')) continue;
             if (current is null)
             {
+                if (text.Equals("end", StringComparison.OrdinalIgnoreCase))
+                    throw new GraphCodeException(lineNumber, "Лишняя строка end вне блока.", GraphCodeIssue.ExtraEnd);
                 var match = Header.Match(text);
                 if (!match.Success) throw new GraphCodeException(lineNumber,
-                    "Ожидается block <метка> <тип> <X> <Y> [id <GUID>].");
+                    "Ожидается block <метка> <тип> <X> <Y> [id <GUID>].", GraphCodeIssue.BlockDeclaration);
                 var alias = match.Groups["alias"].Value;
                 var kind = match.Groups["kind"].Value;
                 if (alias.Equals("none", StringComparison.OrdinalIgnoreCase) || aliases.ContainsKey(alias))
                     throw new GraphCodeException(lineNumber, $"Метка «{alias}» зарезервирована или повторяется.");
                 if (!BlockCatalog.All.Any(spec => spec.Kind == kind))
-                    throw new GraphCodeException(lineNumber, $"Неизвестный тип блока «{kind}».");
+                    throw new GraphCodeException(lineNumber, $"Неизвестный тип блока «{kind}».", GraphCodeIssue.UnknownBlock) { BlockKind = kind };
                 if (!int.TryParse(match.Groups["x"].Value, out var x) ||
                     !int.TryParse(match.Groups["y"].Value, out var y) ||
                     x is < -1000000 or > 1000000 || y is < -1000000 or > 1000000)
@@ -110,6 +130,7 @@ internal static class GraphCodeCodec
                 }
                 if (!ids.Add(current.Id)) throw new GraphCodeException(lineNumber, "GUID блока повторяется.");
                 nodes.Add(current);
+                blockLines?.Add(current, lineNumber);
                 aliases.Add(alias, current);
                 if (nodes.Count > 10000) throw new GraphCodeException(lineNumber, "Слишком много блоков (максимум 10000).");
                 continue;
@@ -131,7 +152,8 @@ internal static class GraphCodeCodec
             if (value.Success)
             {
                 var key = ReadString(value.Groups["key"].Value, lineNumber);
-                var data = ReadString(value.Groups["value"].Value, lineNumber);
+                var data = ReadString(value.Groups["value"].Value, lineNumber, key,
+                    lines[i].Length - lines[i].TrimStart().Length + value.Groups["value"].Index);
                 if (key.Length is < 1 or > 100) throw new GraphCodeException(lineNumber, "Недопустимое имя поля.");
                 current.Values[key] = MultilineFieldText.IsMultiline(current.Kind, key)
                     ? MultilineFieldText.ForStorage(data) : data;
@@ -143,7 +165,7 @@ internal static class GraphCodeCodec
                 var output = ReadString(link.Groups["key"].Value, lineNumber);
                 if (output.Length is < 1 or > 100) throw new GraphCodeException(lineNumber, "Недопустимое имя выхода.");
                 if (pending.Any(item => item.Node == current && item.Output == output))
-                    throw new GraphCodeException(lineNumber, $"Выход «{output}» указан повторно.");
+                    throw new GraphCodeException(lineNumber, $"Выход «{output}» указан повторно.", GraphCodeIssue.DuplicateLink);
                 pending.Add((current, output, link.Groups["target"].Value, lineNumber));
                 continue;
             }
@@ -170,22 +192,76 @@ internal static class GraphCodeCodec
                 current.Appearance = appearance;
                 continue;
             }
-            throw new GraphCodeException(lineNumber, UiLanguage.T("Ожидается trace, breakpoint, value, link, style, appearance или end."));
+            var bare = BareField.Match(text);
+            if (bare.Success)
+                throw new GraphCodeException(lineNumber, "Перед полем пропущено слово value.", GraphCodeIssue.BareValueStatement,
+                    bare.Groups["field"].Value) { BlockKind = current.Kind };
+            var statement = text.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries)[0];
+            var issue = statement.ToLowerInvariant() switch
+            {
+                "value" => GraphCodeIssue.InvalidValueStatement,
+                "link" => GraphCodeIssue.InvalidLinkStatement,
+                _ => GraphCodeIssue.Syntax
+            };
+            throw new GraphCodeException(lineNumber, UiLanguage.T("Ожидается trace, breakpoint, value, link, style, appearance или end."), issue,
+                ValueFieldPrefix.Match(text).Groups["field"].Value) { BlockKind = current.Kind };
         }
-        if (current is not null) throw new GraphCodeException(lines.Length, "Не хватает end для последнего блока.");
+        if (current is not null) throw new GraphCodeException(lines.Length, "Не хватает end для последнего блока.", GraphCodeIssue.MissingEnd);
         foreach (var (node, output, target, line) in pending)
         {
             if (target.Equals("none", StringComparison.OrdinalIgnoreCase)) { node.Links[output] = null; continue; }
             if (!aliases.TryGetValue(target, out var next))
-                throw new GraphCodeException(line, $"Неизвестная метка назначения «{target}».");
+                throw new GraphCodeException(line, $"Неизвестная метка назначения «{target}».", GraphCodeIssue.UnknownTarget);
             node.Links[output] = next.Id;
         }
         return nodes;
     }
 
-    private static string ReadString(string token, int line)
+    private static string ReadString(string token, int line, string? field = null, int offset = 0)
     {
         try { return JsonSerializer.Deserialize<string>(token) ?? ""; }
-        catch (JsonException) { throw new GraphCodeException(line, "Неверная строка в двойных кавычках."); }
+        catch (JsonException error)
+        {
+            long? column = error.BytePositionInLine is long position
+                ? offset + Encoding.UTF8.GetCharCount(Encoding.UTF8.GetBytes(token).AsSpan(0, (int)position)) + 1
+                : null;
+            throw new GraphCodeException(line, "Неверная строка в двойных кавычках.", GraphCodeIssue.InvalidString, field, column);
+        }
+    }
+
+    internal static string? RepairGeneratedPathLiteral(string line, string field)
+    {
+        var statement = Value.Match(line.Trim());
+        if (!statement.Success || statement.Groups["key"].Value != JsonSerializer.Serialize(field)) return null;
+        var quoted = statement.Groups["value"].Value;
+        if (field is not ("Default" or "Path" or "OutputPath") ||
+            !WindowsPathText.IsMatch(quoted[1..^1]) || AmbiguousPathEscape.IsMatch(quoted)) return null;
+        string repaired = InvalidJsonPathEscape.Replace(quoted, match => match.Value + "\\");
+        if (repaired == quoted) return null;
+        try { _ = JsonSerializer.Deserialize<string>(repaired); }
+        catch (JsonException) { return null; }
+        return line[..(line.Length - line.TrimStart().Length)] + $"value {statement.Groups["key"].Value} = {repaired}";
+    }
+
+    internal static string? RepairGeneratedBareValue(string line, string blockKind, string field)
+    {
+        if (!BlockCatalog.Get(blockKind).Fields.Any(spec => spec.Key == field)) return null;
+        var match = BareField.Match(line.Trim());
+        if (!match.Success) return null;
+        var value = match.Groups["value"].Value;
+        try { _ = JsonSerializer.Deserialize<string>(value); }
+        catch (JsonException) { return null; }
+        return $"{line[..(line.Length - line.TrimStart().Length)]}value \"{field}\" = {value}";
+    }
+
+    internal static string SetBlockCoordinates(string line, int x, int y)
+    {
+        var trimmed = line.TrimStart();
+        int offset = line.Length - trimmed.Length;
+        var declaration = Header.Match(trimmed.TrimEnd());
+        var first = declaration.Groups["x"];
+        var last = declaration.Groups["y"];
+        return line[..(offset + first.Index)] + x.ToString(CultureInfo.InvariantCulture) + " " +
+            y.ToString(CultureInfo.InvariantCulture) + line[(offset + last.Index + last.Length)..];
     }
 }
