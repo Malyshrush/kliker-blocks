@@ -1,0 +1,75 @@
+name: Build and publish Kliker Blocks 1.3.7
+on:
+  push:
+    branches: ['release/1.3.7']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release-137
+jobs:
+  windows:
+    if: github.repository == 'Malyshrush/kliker-blocks' && github.ref == 'refs/heads/release/1.3.7'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      SOURCE_SHA: e49889147222633b27e8951acb0c2f986c045c88
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build and check both Windows architectures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $out = 'publish-v137'
+          New-Item -Type Directory $out | Out-Null
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) {
+            choco install innosetup --yes --no-progress
+          }
+          foreach ($arch in 'x64','x86') {
+            $dest = "installer-payload-v137-candidate-$arch"
+            dotnet publish 'KLIKER Blocks.csproj' -c Release -r "win-$arch" --self-contained true -o $dest
+            $dll = Get-Item "$dest/Kliker.Blocks.dll"
+            if ($dll.VersionInfo.FileVersion -ne '1.3.7.0') { throw 'Version mismatch' }
+            Copy-Item RELEASE_NOTES_1.3.7.md $dest
+            foreach ($language in 'ru','en') {
+              $catalog = "blocks-$language-$arch.json"
+              $process = Start-Process "$dest/Kliker.Blocks.exe" -ArgumentList "--export-site-catalog $language $catalog" -Wait -PassThru -WindowStyle Hidden
+              if ($process.ExitCode -ne 0 -or (Get-Content $catalog -Raw | ConvertFrom-Json).Count -ne 124) { throw 'Invalid runtime catalog' }
+            }
+            & $compiler /Qp "/DBuildArch=$arch" Installer/KlikerBlocks.iss
+            [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $dest).Path, "$pwd/$out/KlikerBlocks-Portable-1.3.7-$arch.zip")
+          }
+          "Local candidate 1.3.7" | Set-Content "$out/RELEASE_NOTES_1.3.7.md"
+          Get-Content RELEASE_NOTES_1.3.7.md | Add-Content "$out/RELEASE_NOTES_1.3.7.md"
+          ./tools/ValidateReleasePayload.ps1 -Version 1.3.7 -LocalCandidate
+          Copy-Item RELEASE_NOTES_1.3.7.md $out -Force
+          Copy-Item GraphLibrary.zip "$out/KlikerBlocks-Graphs-1.3.7-ru.zip"
+          Copy-Item GraphLibrary.en.zip "$out/KlikerBlocks-Graphs-1.3.7-en.zip"
+          Copy-Item screenshots/*.png $out
+      - name: Verify draft assets before making release public
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $assets = @(Get-ChildItem publish-v137 -File)
+          if ($assets.Count -ne 12) { throw 'Unexpected release assets' }
+          $names = $assets.FullName
+          gh release create v1.3.7 --draft --target $env:SOURCE_SHA --title 'Kliker Blocks 1.3.7' --notes-file RELEASE_NOTES_1.3.7.md @names
+          $release = gh release view v1.3.7 --json assets,isDraft | ConvertFrom-Json
+          if (!$release.isDraft) { throw 'Expected a draft' }
+          foreach ($file in $assets) {
+            $a = $release.assets | Where-Object name -eq $file.Name
+            $digest = (Get-FileHash $file.FullName).Hash.ToLowerInvariant()
+            if ($a.size -ne $file.Length -or $a.digest -ne "sha256:$digest") { throw "Invalid asset: $($file.Name)" }
+          }
+          gh release edit v1.3.7 --draft=false --latest
+          gh release view v1.3.7 --json url,isDraft
