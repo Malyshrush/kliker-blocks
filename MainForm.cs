@@ -1186,7 +1186,7 @@ internal sealed class MainForm : Form
             using var overlay = new CaptureOverlay(background: background);
             if (overlay.ShowDialog() != DialogResult.OK) return;
             using var editor = new ScreenshotEditorForm(background, desktop, overlay.SelectedArea, overlay.Shape);
-            var result = editor.ShowDialog();
+            var result = await editor.EditAsync();
             if (result != DialogResult.OK && result != DialogResult.Retry) return;
             using var image = editor.RenderImage();
             if (result == DialogResult.Retry)
@@ -1196,7 +1196,7 @@ internal sealed class MainForm : Form
                 return;
             }
             var baseDirectory = _file == null ? AppContext.BaseDirectory : Path.GetDirectoryName(_file)!;
-            var asset = CaptureService.SaveEdited(editor.SelectedArea, overlay.Shape, overlay.RequestedName, _settings, baseDirectory, image);
+            var asset = CaptureService.SaveEdited(editor.OutputArea, editor.OutputShape, overlay.RequestedName, _settings, baseDirectory, image);
             _project.Captures.Add(asset);
             AppendLog("Снимок сохранён: " + asset.Path);
         }

@@ -1,12 +1,8 @@
 # Kliker Blocks
 
-Версия 1.3.6 готова к публикации.
+Локальный кандидат 1.3.7 — редактор снимков с компоновкой областей.
 
-Version 1.3.6 is ready for publication.
-
-
-
-
+Local candidate 1.3.7 — screenshot editor with custom layouts.
 
 **Документы проекта:** [все выпущенные возможности](FEATURES.md) · [реестр ошибок и регрессий](BUG_REGISTRY.md) · [правила сопровождения](AGENTS.md).
 

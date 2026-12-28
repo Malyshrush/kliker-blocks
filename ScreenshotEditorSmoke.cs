@@ -11,6 +11,34 @@ internal static class ScreenshotEditorSmoke
         {
             if (!value) throw new InvalidOperationException("Screenshot editor test failed: " + message);
         }
+        Size[] sizes = [new(120, 80), new(160, 100), new(120, 80), new(120, 140)];
+        var origin = new Point(220, 170);
+        var screen = new Size(500, 400);
+        var same = CaptureOverlay.SnapSelection(origin, new Point(101, 86), screen, sizes);
+        Check(same.Area == new Rectangle(100, 90, 120, 80) && same.WidthPart == 3 && same.HeightPart == 3,
+            "reverse drag uses newest complete size match");
+        var mixed = CaptureOverlay.SnapSelection(origin, new Point(374, 317), screen, sizes);
+        Check(mixed.Area.Size == new Size(160, 140) && mixed.WidthPart == 2 && mixed.HeightPart == 4,
+            "different parts can guide each dimension");
+        using (var guides = new Bitmap(screen.Width, screen.Height))
+        using (var graphics = Graphics.FromImage(guides))
+        {
+            CaptureOverlay.DrawGuides(graphics, mixed, origin, SystemFonts.DefaultFont, screen);
+            int right = guides.GetPixel(mixed.Area.Right, origin.Y + 10).ToArgb();
+            int bottom = guides.GetPixel(origin.X + 10, mixed.Area.Bottom).ToArgb();
+            Check(right != bottom && right == CaptureOverlay.PartColor(2).ToArgb() &&
+                bottom == CaptureOverlay.PartColor(4).ToArgb(), "each snapped edge uses its source part color");
+        }
+        var near = CaptureOverlay.SnapSelection(origin, new Point(342, 219), screen, [new(120,80), new(127,80)]);
+        Check(near.WidthPart == 1 && near.HeightPart == 0 && near.Area.Size == new Size(120,49),
+            "nearest matching width wins, free height remains unchanged");
+        var threshold = CaptureOverlay.SnapSelection(origin, new Point(320, 230), screen, sizes);
+        Check(threshold.Area.Size == sizes[0] && threshold.WidthPart == 3 && threshold.HeightPart == 3, "snap at 20 pixels");
+        var free = CaptureOverlay.SnapSelection(origin, new Point(319, 229), screen, sizes);
+        Check(free.Area.Size == new Size(99,59) && free.WidthPart == 0 && free.HeightPart == 0, "release beyond snap threshold");
+        var edge = CaptureOverlay.SnapSelection(new Point(385,325), new Point(505,402), screen, sizes);
+        Check(edge.Area.Right == 500 && edge.Area.Bottom == 400 && edge.WidthPart == 0 && edge.HeightPart == 0,
+            "cannot snap outside desktop");
         var desktop = new Rectangle(-200, -100, 400, 300);
         using var background = new Bitmap(400, 300, PixelFormat.Format32bppArgb);
         using (var graphics = Graphics.FromImage(background)) graphics.Clear(Color.White);
@@ -34,6 +62,31 @@ internal static class ScreenshotEditorSmoke
                   difference.GetPixel(1, 1).ToArgb() == Color.Red.ToArgb(), "comparison highlights changed pixels");
         }
         var selected = new Rectangle(-180, -80, 120, 80);
+        using (var frames = new ScreenshotEditorForm(background, desktop, selected, "Прямоугольник"))
+        {
+            frames.Append(background, new Rectangle(-100, 0, 180, 130));
+            var access = BindingFlags.Instance | BindingFlags.NonPublic;
+            void MouseAt(string method, int x, int y) => typeof(ScreenshotEditorForm).GetMethod(method, access)!
+                .Invoke(frames, [new MouseEventArgs(MouseButtons.Left, 1, x, y, 0)]);
+            CaptureOverlay.Snap Guide() => (CaptureOverlay.Snap)typeof(ScreenshotEditorForm).GetField("_guide", access)!.GetValue(frames)!;
+            MouseAt("OnMouseDown", 100, 165);
+            MouseAt("OnMouseMove", 139, 165);
+            Check(frames.SelectedArea.Width == 141 && Guide().WidthPart == 0, "free at 21 pixels");
+            MouseAt("OnMouseMove", 140, 165);
+            Check(Guide().WidthPart == 1 && Guide().HeightPart == 0, "left edge shows source at 20 pixels");
+            MouseAt("OnMouseUp", 140, 165);
+            Check(frames.SelectedArea == new Rectangle(-40, 0, 120, 130) && Guide() == default, "left snap fixes opposite edge and clears badge");
+            MouseAt("OnMouseDown", 280, 100);
+            MouseAt("OnMouseMove", 266, 140);
+            Check(Guide().WidthPart == 1 && Guide().HeightPart == 1, "corner identifies both dimensions");
+            MouseAt("OnMouseUp", 266, 140);
+            Check(frames.SelectedArea.Size == selected.Size && frames.SelectedArea.Bottom == 130, "top-right snap holds on release");
+            frames.SwitchPart(0);
+            MouseAt("OnMouseDown", 140, 60);
+            MouseAt("OnMouseMove", 154, 60);
+            Check(Guide().WidthPart == 2, "reopened part uses current sizes and original numbers");
+            MouseAt("OnMouseUp", 154, 60);
+        }
         using var editor = new ScreenshotEditorForm(background, desktop, selected, "Прямоугольник");
         using (var fillEditor = new ScreenshotEditorForm(background, desktop, selected, "Прямоугольник"))
         {
@@ -52,11 +105,50 @@ internal static class ScreenshotEditorSmoke
                 var pixel = rendered.GetPixel(40, 30);
                 Check(pixel.B > 240 && pixel.R is > 110 and < 150 && pixel.G is > 110 and < 150, "semi-transparent fill is composited into the saved image");
             }
-            typeof(ScreenshotEditorForm).GetField("_tool", privateFlags)!.SetValue(fillEditor, ScreenshotEditorForm.DrawingTool.Redact);
+            var buttons = fillEditor.Controls.OfType<FlowLayoutPanel>().SelectMany(panel => panel.Controls.OfType<Button>());
+            void Click(string label) => typeof(Button).GetMethod("OnClick", privateFlags)!
+                .Invoke(buttons.Single(b => b.Text == label), [EventArgs.Empty]);
+            Click("■ Заливка");
+            Draw(95, 30, 130, 70);
+            Click("□ Контур");
             Draw(35, 35, 75, 60);
-            using var covered = fillEditor.RenderImage();
-            var coverPixel = covered.GetPixel(30, 25);
-            Check(coverPixel.R > 240 && coverPixel.G < 10 && coverPixel.B < 10 && coverPixel.A == 255, "redaction replaces pixels with opaque color");
+            Click("↔ Границы");
+            Draw(140, 55, 160, 55);
+            Check(fillEditor.SelectedArea.Width == 140 && fillEditor.Marks.Count == 3, "resize after drawing keeps marks");
+            using var next = new Bitmap(400, 300);
+            using (var g = Graphics.FromImage(next)) g.Clear(Color.Green);
+            fillEditor.Append(next, selected);
+            fillEditor.Append(background, selected);
+            var parts = fillEditor.PreparePartMenu();
+            void Navigate(int index)
+            {
+                fillEditor.PreparePartMenu().Items[index].PerformClick();
+                Check(((ToolStripMenuItem)fillEditor.PreparePartMenu().Items[index]).Checked, "active part updates in menu");
+            }
+            Navigate(1);
+            Click("✎");
+            Draw(30, 40, 70, 60);
+            Navigate(0);
+            Draw(50, 45, 65, 55);
+            Check(fillEditor.Marks[2].Points[0] == new Point(50, 45), "earlier part retains movable objects");
+            Click("■ Заливка");
+            Check(fillEditor.Marks[2].FillColor.A == 0, "restyle selected object");
+            fillEditor.UndoLast();
+            fillEditor.UndoLast();
+            Check(fillEditor.Marks[2].Points[0] == new Point(35, 35), "undo style and move");
+            Navigate(1);
+            Check(fillEditor.Marks.Single().Tool == ScreenshotEditorForm.DrawingTool.Pen, "second part retains its own marks");
+            fillEditor.UndoLast();
+            Navigate(0);
+            Check(fillEditor.Marks.Count == 3, "undo in second part leaves first untouched");
+            Navigate(2);
+            using var joined = fillEditor.RenderImage();
+            Check(joined.Size == new Size(140, 240) && joined.Size == fillEditor.OutputArea.Size &&
+                joined.GetPixel(30, 25).ToArgb() == Color.Blue.ToArgb() &&
+                joined.GetPixel(90, 30).ToArgb() == Color.White.ToArgb() &&
+                joined.GetPixel(60, 100).ToArgb() == Color.Green.ToArgb() &&
+                joined.GetPixel(130, 100).A == 0 && joined.GetPixel(60, 200).ToArgb() == Color.White.ToArgb(),
+                "three parts preserve opaque fill, outline, ordering and transparent padding");
         }
         var tools = editor.Controls.OfType<FlowLayoutPanel>().Single(panel => panel.FlowDirection == FlowDirection.LeftToRight);
         var actions = editor.Controls.OfType<FlowLayoutPanel>().Single(panel => panel.FlowDirection == FlowDirection.TopDown);
@@ -86,7 +178,26 @@ internal static class ScreenshotEditorSmoke
                 "copy selection outputs only the selected region");
             using (var full = selectionEditor.RenderImage())
                 Check(selectedCopy!.GetPixel(5, 5) == full.GetPixel(15, 15), "selection highlight is not included in copied image");
+            using (var paint = Graphics.FromImage(selectedCopy!)) paint.Clear(Color.Purple);
+            selectionEditor.ClipboardReader = () => new Bitmap(selectedCopy!);
+            var pasteKey = typeof(ScreenshotEditorForm).GetMethod("ProcessCmdKey", flagsSelection)!;
+            Check((bool)pasteKey.Invoke(selectionEditor, [new Message(), Keys.Control | Keys.V])!, "paste shortcut");
+            Check(selectionEditor.CopyRegion == null && selectionEditor.Marks.Single().Picture?.Size == new Size(60, 40),
+                "paste turns selected pixels into an independent object");
+            SelectMouse("OnMouseDown", 80, 60); SelectMouse("OnMouseMove", 95, 65); SelectMouse("OnMouseUp", 95, 65);
+            Check(selectionEditor.Marks.Single().Points[0] == new Point(65, 45), "move pasted image");
+            SelectMouse("OnMouseDown", 125, 85); SelectMouse("OnMouseUp", 135, 90);
+            Check(selectionEditor.Marks.Single().Points[1] == new Point(135, 90), "resize pasted image");
+            using (var pasted = selectionEditor.RenderImage())
+                Check(pasted.GetPixel(60, 35).ToArgb() == Color.Purple.ToArgb() &&
+                    pasted.GetPixel(42, 22).ToArgb() == Color.White.ToArgb(), "paste renders at destination without selection handles");
+            selectionEditor.UndoLast();
+            selectionEditor.UndoLast();
+            selectionEditor.UndoLast();
+            Check(selectionEditor.Marks.Count == 0, "undo paste");
             selectedCopy?.Dispose();
+            typeof(ScreenshotEditorForm).GetField("_tool", flagsSelection)!.SetValue(selectionEditor, ScreenshotEditorForm.DrawingTool.CopyRegion);
+            SelectMouse("OnMouseDown", 30, 30); SelectMouse("OnMouseUp", 90, 70);
             selectionEditor.UndoLast();
             Check(selectionEditor.CopyRegion is null, "undo removes copy selection");
             selectionEditor.ClipboardWriter = image => selectedCopy = new Bitmap(image);
@@ -115,8 +226,31 @@ internal static class ScreenshotEditorSmoke
             using var roundedImage = roundedEditor.RenderImage();
             Check(roundedImage.Size == selected.Size, "rounded figure renders into the saved image");
         }
-        using (var wide = new Bitmap(900, 300))
-        using (var wideEditor = new ScreenshotEditorForm(wide, new Rectangle(0, 0, 900, 300),
+        using (var designs = new ScreenshotEditorForm(background, desktop, selected, "Прямоугольник"))
+        {
+            var panel = designs.Controls.OfType<FlowLayoutPanel>().Single(f => f.FlowDirection == FlowDirection.LeftToRight);
+            var arrows = panel.Controls.OfType<Button>().Single(b => b.AccessibleName == "Стрелки").ContextMenuStrip!;
+            var access = BindingFlags.Instance | BindingFlags.NonPublic;
+            void Drag(int x, int y, int u, int v)
+            {
+                foreach (var (name, a, b) in new[] { ("OnMouseDown", x, y), ("OnMouseUp", u, v) })
+                    typeof(ScreenshotEditorForm).GetMethod(name, access)!.Invoke(designs, [new MouseEventArgs(MouseButtons.Left, 1, a, b, 0)]);
+            }
+            void Pick(string name) => arrows.Items.OfType<ToolStripMenuItem>().Single(i => i.Text == name).PerformClick();
+            Pick("Объёмная лента");
+            Drag(120, 35, 30, 35);
+            using (var ribbon = designs.RenderImage())
+                Check(ribbon.GetPixel(62, 50).G < 245, "ribbon curves outside endpoint bounds");
+            typeof(Button).GetMethod("OnClick", access)!.Invoke(panel.Controls.OfType<Button>().Single(b => b.Text == "Объекты"), [EventArgs.Empty]);
+            Drag(82, 70, 87, 70);
+            Check(designs.Marks.Single().Points[0].X == 125, "select and move a curved ribbon by its body");
+            Pick("Неоновая");
+            Check(designs.Marks.Single().Tool == ScreenshotEditorForm.DrawingTool.NeonArrow, "replace arrow style in place");
+            designs.UndoLast();
+            Check(designs.Marks.Single().Tool == ScreenshotEditorForm.DrawingTool.Ribbon, "undo design change");
+        }
+        using (var wide = new Bitmap(1024, 300))
+        using (var wideEditor = new ScreenshotEditorForm(wide, new Rectangle(0, 0, 1024, 300),
                    new Rectangle(80, 20, 720, 210), "Прямоугольник"))
         {
             var wideTools = wideEditor.Controls.OfType<FlowLayoutPanel>().Single(panel => panel.FlowDirection == FlowDirection.LeftToRight);
@@ -133,8 +267,8 @@ internal static class ScreenshotEditorSmoke
         var linesMenu = tools.Controls.OfType<Button>().Single(button => button.AccessibleName == "Линии");
         var arrowsMenu = tools.Controls.OfType<Button>().Single(button => button.AccessibleName == "Стрелки");
         var shapesMenu = tools.Controls.OfType<Button>().Single(button => button.AccessibleName == "Фигуры");
-        Check(linesMenu.ContextMenuStrip?.Items.Count == 3 && arrowsMenu.ContextMenuStrip?.Items.Count == 4 &&
-              shapesMenu.ContextMenuStrip?.Items.Count == 6, "tools are grouped into compact menus");
+        Check(linesMenu.ContextMenuStrip?.Items.Count == 3 && arrowsMenu.ContextMenuStrip?.Items.Count == 9 &&
+              shapesMenu.ContextMenuStrip?.Items.Count == 15, "tools are grouped into compact menus");
         shapesMenu.ContextMenuStrip!.Items.OfType<ToolStripMenuItem>().Single(item => item.Text?.Contains("Звезда") == true).PerformClick();
         Check(shapesMenu.AccessibleName == "Фигуры: Звезда" && shapesMenu.FlatAppearance.BorderSize > linesMenu.FlatAppearance.BorderSize,
             "chosen shape updates the group button and highlight");
@@ -306,6 +440,18 @@ internal static class ScreenshotEditorSmoke
                 }
             Check(redText, "committed inline text is rendered into the saved image");
         }
+        typeof(ScreenshotEditorForm).GetField("_tool", flags)!.SetValue(textEditor, ScreenshotEditorForm.DrawingTool.Objects);
+        mouseDown.Invoke(textEditor, [new MouseEventArgs(MouseButtons.Left, 2, 34, 39, 0)]);
+        var reopened = textEditor.Controls.OfType<TextBox>().Single();
+        Check(reopened.Text == "Тест", "double-click restores the previous text");
+        reopened.Text = "Правка";
+        processKey.Invoke(textEditor, enterArgs);
+        Check(textEditor.Marks.Count == 2 && textEditor.Marks[0].Text == "Правка", "edit text in place");
+        key.Invoke(textEditor, [new KeyEventArgs(Keys.Delete)]);
+        Check(textEditor.Marks.Single().Text == "Ещё", "delete selected text");
+        textEditor.UndoLast();
+        textEditor.UndoLast();
+        Check(textEditor.Marks[0].Text == "Тест", "undo deletion and text edit in stacking order");
         UiLanguage.Configure("en");
         try
         {

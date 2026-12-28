@@ -1,5 +1,5 @@
-#define AppVersion "1.3.6"
-#define AppVersionCompact "136"
+#define AppVersion "1.3.7"
+#define AppVersionCompact "137"
 #define AppName "Kliker Blocks"
 #ifndef CandidateSuffix
   #define CandidateSuffix ""

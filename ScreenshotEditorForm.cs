@@ -3,20 +3,38 @@ using System.Drawing.Imaging;
 
 namespace KlikerBlocks;
 
-internal sealed class ScreenshotEditorForm : Form
+internal sealed partial class ScreenshotEditorForm : Form
 {
-    internal enum DrawingTool { Selection, CopyRegion, Pen, Line, Arrow, DoubleArrow, PolylineArrow, CurveArrow, Rectangle, Ellipse, Text, Star, Heart, Triangle, Diamond, Polyline, Curve, Redact }
-    internal sealed record Mark(DrawingTool Tool, Color Color, float Width, Point[] Points, string Text = "", Color FillColor = default, float CornerRadius = 0);
+    internal enum DrawingTool { Selection, CopyRegion, Pen, Line, Arrow, DoubleArrow, PolylineArrow, CurveArrow, Rectangle, Ellipse, Text, Star, Heart, Triangle, Diamond, Polyline, Curve, Objects, Picture,
+        Ribbon, Swoosh, BlockArrow, NeonArrow, DashArrow, Bolt, Callout, Burst, Hexagon, Shield, Check, Cross, Cloud, Moon }
+    internal sealed record Mark(DrawingTool Tool, Color Color, float Width, Point[] Points, string Text = "", Color FillColor = default, float CornerRadius = 0, Bitmap? Picture = null, Lettering? Letters = null);
     private enum DragMode { None, CopyRegion, Move, Left, Right, Top, Bottom, TopLeft, TopRight, BottomLeft, BottomRight, Draw }
 
     private static string L(string ru, string en) => UiLanguage.Code == "ru" ? ru : en;
-    private readonly Bitmap _background;
+    private sealed class Part(Bitmap background, Rectangle area, string shape)
+    {
+        public readonly Bitmap Background = background;
+        public Rectangle Area = area;
+        public readonly string Shape = shape;
+        public readonly List<Mark> Marks = [];
+        public readonly Stack<(int Index, Mark? Before, bool Deleted)> Undo = [];
+    }
+
+    private readonly List<Part> _parts = [];
+    private int _index;
+    private Part Active => _parts[_index];
+    private Bitmap _background => Active.Background;
+    private Rectangle _selection { get => Active.Area; set => Active.Area = value; }
+    private string _shape => Active.Shape;
+    private List<Mark> _marks => Active.Marks;
+    private readonly Button _preview;
+    private readonly Button _navigate;
+    internal string OutputShape => _parts.Count == 1 ? _shape : "Прямоугольник";
     private readonly Rectangle _desktop;
-    private readonly string _shape;
-    private readonly List<Mark> _marks = [];
     private readonly List<Point> _drawing = [];
     private readonly List<Point> _pathPoints = [];
     private readonly Dictionary<DrawingTool, Button> _toolButtons = [];
+    private readonly List<Bitmap> _icons = [];
     private readonly List<ContextMenuStrip> _toolMenus = [];
     private readonly FlowLayoutPanel _toolbar;
     private readonly FlowLayoutPanel _actions;
@@ -41,8 +59,11 @@ internal sealed class ScreenshotEditorForm : Form
     private Color _pathColor;
     private float _pathWidth;
     private DrawingTool _pathTool;
-    private Rectangle _selection;
     private Rectangle _dragBounds;
+    private Size[] _snapSizes = [];
+    private CaptureOverlay.Snap _guide;
+    private Point _fixedCorner;
+    private Point _resizePointer;
     private Point _dragStart;
     private DragMode _drag;
 
@@ -53,12 +74,10 @@ internal sealed class ScreenshotEditorForm : Form
 
     internal ScreenshotEditorForm(Bitmap background, Rectangle desktop, Rectangle selection, string shape)
     {
-        _background = background;
         _desktop = desktop;
-        _shape = shape;
         if (background.Size != desktop.Size || !desktop.Contains(selection) || selection.Width < 5 || selection.Height < 5)
             throw new ArgumentException(L("Недопустимая область снимка.", "Invalid screenshot area."));
-        _selection = new Rectangle(selection.X - desktop.X, selection.Y - desktop.Y, selection.Width, selection.Height);
+        _parts.Add(new Part(background, new Rectangle(selection.X - desktop.X, selection.Y - desktop.Y, selection.Width, selection.Height), shape));
         Text = L("Редактор снимка — Kliker Blocks", "Screenshot editor — Kliker Blocks");
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
@@ -87,8 +106,11 @@ internal sealed class ScreenshotEditorForm : Form
         }, background: Color.LightSkyBlue);
         _copyRegionButton.Visible = false;
         Controls.Add(_copyRegionButton);
-        AddTool("↖", L("Переместить область и изменить границы", "Move selection and resize its edges"), DrawingTool.Selection);
+        AddTool(L("↔ Границы", "↔ Resize"), L("Переместить область и изменить границы", "Move selection and resize its edges"), DrawingTool.Selection);
+        AddTool(L("Объекты", "Objects"), L("Выбрать и переместить объект. Alt+щелчок — под ним. Двойной щелчок — текст. Delete — удалить.",
+            "Select and move. Alt+click to cycle overlaps. Double-click to edit text. Delete to remove."), DrawingTool.Objects);
         AddTool("▧", L("Выбрать область для копирования", "Select an area to copy"), DrawingTool.CopyRegion);
+        _toolbar.Controls.Add(Button("▤", L("Вставить из буфера (Ctrl+V)", "Paste from clipboard (Ctrl+V)"), (_, _) => PasteClipboard()));
         AddTool("✎", L("Карандаш", "Pen"), DrawingTool.Pen);
         AddToolMenu("╱", L("Линии", "Lines"),
             (DrawingTool.Line, "╱", L("Прямая линия", "Straight line")),
@@ -96,6 +118,11 @@ internal sealed class ScreenshotEditorForm : Form
             (DrawingTool.Curve, "∿", L("Плавная линия", "Smooth curve")));
         AddToolMenu("➜", L("Стрелки", "Arrows"),
             (DrawingTool.Arrow, "➜", L("Прямая стрелка", "Straight arrow")),
+            (DrawingTool.Ribbon, "↶", L("Объёмная лента", "Glossy ribbon")),
+            (DrawingTool.Swoosh, "➚", L("Кисть с тенью", "Brush and shadow")),
+            (DrawingTool.BlockArrow, "➨", L("Широкая", "Block arrow")),
+            (DrawingTool.NeonArrow, "➤", L("Неоновая", "Neon arrow")),
+            (DrawingTool.DashArrow, "⇢", L("Пунктирная", "Dashed arrow")),
             (DrawingTool.DoubleArrow, "↔", L("Двусторонняя стрелка", "Double-headed arrow")),
             (DrawingTool.PolylineArrow, "↗", L("Ломаная стрелка", "Polyline arrow")),
             (DrawingTool.CurveArrow, "↝", L("Плавная стрелка", "Curved arrow")));
@@ -105,15 +132,34 @@ internal sealed class ScreenshotEditorForm : Form
             (DrawingTool.Star, "☆", L("Звезда", "Star")),
             (DrawingTool.Heart, "♥", L("Сердце", "Heart")),
             (DrawingTool.Triangle, "△", L("Треугольник", "Triangle")),
+            (DrawingTool.Callout, "▢", L("Выноска", "Speech bubble")),
+            (DrawingTool.Bolt, "ϟ", L("Молния", "Lightning")),
+            (DrawingTool.Burst, "✹", L("Вспышка", "Starburst")),
+            (DrawingTool.Cloud, "☁", L("Облако", "Cloud")),
+            (DrawingTool.Check, "✓", L("Галочка", "Check mark")),
+            (DrawingTool.Cross, "✕", L("Крестик", "Cross")),
+            (DrawingTool.Hexagon, "⬡", L("Шестиугольник", "Hexagon")),
+            (DrawingTool.Shield, "♢", L("Щит", "Shield")),
+            (DrawingTool.Moon, "☾", L("Полумесяц", "Crescent")),
             (DrawingTool.Diamond, "◇", L("Ромб", "Diamond")));
         AddTool("T", L("Текст", "Text"), DrawingTool.Text);
-        AddTool("■", L("Скрыть область непрозрачной заливкой", "Cover an area with an opaque fill"), DrawingTool.Redact);
+        AddTypeMenu();
+        var toggle = Button("", L("Заливка фигур: 100 % или только контур", "Shape fill: 100% or outline only"),
+            (_, _) => _fillOpacity.Value = _fillOpacity.Value == 0 ? 100 : 0, 84);
+        void ShowFillState()
+        {
+            toggle.Text = _fillOpacity.Value == 0 ? L("□ Контур", "□ Outline") : L("■ Заливка", "■ Filled");
+            toggle.BackColor = _fillOpacity.Value == 0 ? Color.WhiteSmoke : Color.PaleGreen;
+        }
+        _fillOpacity.ValueChanged += (_, _) => ShowFillState();
+        ShowFillState();
+        _toolbar.Controls.Add(toggle);
         var color = Button("●", L("Цвет контура и разметки", "Outline and annotation color"), (sender, _) =>
         {
             CommitInlineText();
             FinishPath();
             using var picker = new ColorDialog { Color = _color, FullOpen = true };
-            if (picker.ShowDialog(this) == DialogResult.OK) _color = picker.Color;
+            if (picker.ShowDialog(this) == DialogResult.OK) { _color = picker.Color; ApplyStyle(); }
             if (sender is Button button)
             {
                 button.ForeColor = _color;
@@ -125,10 +171,15 @@ internal sealed class ScreenshotEditorForm : Form
         var fill = Button("▣", L("Цвет заливки фигур", "Shape fill color"), (sender, _) =>
         {
             using var picker = new ColorDialog { Color = _fillColor, FullOpen = true };
-            if (picker.ShowDialog(this) == DialogResult.OK) _fillColor = picker.Color;
+            if (picker.ShowDialog(this) == DialogResult.OK) { _fillColor = picker.Color; ApplyStyle(); }
             if (sender is Button button) button.ForeColor = _fillColor;
         });
         fill.ForeColor = _fillColor;
+        _outlineButton = color;
+        _fillButton = fill;
+        _width.ValueChanged += (_, _) => ApplyStyle();
+        _cornerRadius.ValueChanged += (_, _) => ApplyStyle();
+        _fillOpacity.ValueChanged += (_, _) => ApplyStyle();
         _toolbar.Controls.Add(fill);
         _fillOpacity.Margin = new Padding(3, 7, 5, 3);
         _fillOpacity.AccessibleName = L("Непрозрачность заливки, %", "Fill opacity, %");
@@ -164,7 +215,22 @@ internal sealed class ScreenshotEditorForm : Form
         }, background: Color.LightSkyBlue));
         _actions.Controls.Add(Button("💾", L("Сохранить снимок", "Save screenshot"), (_, _) => { CommitInlineText(); FinishPath(); DialogResult = DialogResult.OK; Close(); }, background: Color.PaleGreen));
         _actions.Controls.Add(Button("✕", L("Отменить снимок (Esc)", "Cancel screenshot (Esc)"), (_, _) => { DialogResult = DialogResult.Cancel; Close(); }, background: Color.MistyRose));
-        _toolbar.SetFlowBreak(_width, true);
+        _toolbar.Controls.Add(Button(L("+ Область", "+ Area"), L("Добавить новую область снимка", "Add a screenshot area"),
+            (_, _) => { CommitInlineText(); FinishPath(); DialogResult = DialogResult.Yes; }, 78, Color.LightCyan));
+        // WinForms still uses the menu handle after Closed. Keep it for the editor lifetime.
+        _toolMenus.Add(_partMenu);
+        _navigate = Button("", L("Перейти к фрагменту", "Go to part"), (sender, _) =>
+        {
+            var button = (Button)sender!;
+            PreparePartMenu();
+            _partMenu.Show(button, new Point(0, button.Height));
+        }, 76);
+        _navigate.Visible = false;
+        _toolbar.Controls.Add(_navigate);
+        _preview = Button(L("Весь снимок", "Preview"), L("Расположить области на снимке", "Arrange screenshot areas"), (_, _) => Preview(), 110);
+        _preview.Visible = false;
+        _toolbar.Controls.Add(_preview);
+        _toolbar.SetFlowBreak(_preview, true);
         _pathHint.Text = L("Точки: щелчок. Завершить: Shift+щелчок или Enter. Отмена: Esc.", "Points: click. Finish: Shift+click or Enter. Cancel: Esc.");
         _toolbar.Controls.Add(_pathHint);
         UpdateToolButtons();
@@ -172,6 +238,9 @@ internal sealed class ScreenshotEditorForm : Form
 
     protected override void Dispose(bool disposing)
     {
+        if (disposing) foreach (var icon in _icons) icon.Dispose();
+        if (disposing) foreach (var picture in _pictures) picture.Dispose();
+        if (disposing) foreach (var part in _parts.Skip(1)) part.Background.Dispose();
         if (disposing) { CommitInlineText(false); foreach (var menu in _toolMenus) menu.Dispose(); _tips.Dispose(); }
         base.Dispose(disposing);
     }
@@ -180,7 +249,7 @@ internal sealed class ScreenshotEditorForm : Form
     {
         var result = new Button
         {
-            Text = text, Width = width, Height = 32, Margin = new Padding(2), AccessibleName = tip,
+            Text = text, Width = width, Height = 32, Margin = new Padding(1, 2, 1, 2), AccessibleName = tip,
             BackColor = background ?? Color.WhiteSmoke, ForeColor = Color.FromArgb(25, 35, 48),
             UseVisualStyleBackColor = false, FlatStyle = FlatStyle.Flat
         };
@@ -192,7 +261,17 @@ internal sealed class ScreenshotEditorForm : Form
 
     private void AddTool(string text, string tip, DrawingTool tool)
     {
-        var button = Button(text, tip, (_, _) => { CommitInlineText(); FinishPath(); _tool = tool; Cursor = tool == DrawingTool.Selection ? Cursors.SizeAll : Cursors.Cross; UpdateToolButtons(); });
+        var button = Button(text, tip, (_, _) =>
+        {
+            CommitInlineText();
+            FinishPath();
+            Deselect();
+            if (tool is DrawingTool.Selection or DrawingTool.Objects) ClearCopyRegion();
+            _tool = tool;
+            Cursor = tool == DrawingTool.Selection ? Cursors.SizeAll : Cursors.Cross;
+            UpdateToolButtons();
+        });
+        if (tool is DrawingTool.Selection or DrawingTool.Objects) button.Width = 86;
         _toolButtons.Add(tool, button);
         _toolbar.Controls.Add(button);
     }
@@ -212,9 +291,26 @@ internal sealed class ScreenshotEditorForm : Form
         foreach (var choice in choices)
         {
             _toolButtons.Add(choice.Tool, button);
-            menu.Items.Add(choice.Icon + "  " + choice.Label, null, (_, _) =>
+            Bitmap? preview = null;
+            if (StyledArrow(choice.Tool) || IsShape(choice.Tool))
             {
-                _tool = choice.Tool;
+                preview = DesignIcon(choice.Tool);
+                menu.ImageScalingSize = preview.Size;
+                _icons.Add(preview);
+            }
+            menu.Items.Add(preview == null ? choice.Icon + "  " + choice.Label : choice.Label, preview, (_, _) =>
+            {
+                if (_selected >= 0 &&
+                    ((IsShape(_marks[_selected].Tool) && IsShape(choice.Tool)) ||
+                     (TwoPointArrow(_marks[_selected].Tool) && TwoPointArrow(choice.Tool))))
+                {
+                    Replace(_marks[_selected] with { Tool = choice.Tool });
+                }
+                else
+                {
+                    Deselect();
+                    _tool = choice.Tool;
+                }
                 button.Text = choice.Icon + " ▾";
                 button.AccessibleName = title + ": " + choice.Label;
                 _tips.SetToolTip(button, title + ": " + choice.Label);
@@ -241,7 +337,6 @@ internal sealed class ScreenshotEditorForm : Form
                 DrawingTool.Arrow => Color.PeachPuff,
                 DrawingTool.Rectangle => Color.PaleGreen,
                 DrawingTool.Text => Color.Thistle,
-                DrawingTool.Redact => Color.MistyRose,
                 _ => Color.WhiteSmoke
             };
             bool selected = group.Any(item => item.Key == _tool);
@@ -288,7 +383,15 @@ internal sealed class ScreenshotEditorForm : Form
     internal void UndoLast()
     {
         if (_copyRegion is not null) { ClearCopyRegion(); return; }
-        if (_marks.Count > 0) { _marks.RemoveAt(_marks.Count - 1); Invalidate(); }
+        if (_original != null || !Active.Undo.TryPop(out var edit)) return;
+        Deselect();
+        if (edit.Before == null)
+        {
+            if (_marks[edit.Index].Picture is Bitmap picture && _pictures.Remove(picture)) picture.Dispose();
+            _marks.RemoveAt(edit.Index);
+        }
+        else if (edit.Deleted) _marks.Insert(edit.Index, edit.Before);
+        else _marks[edit.Index] = edit.Before;
     }
 
     private void ClearCopyRegion()
@@ -311,10 +414,22 @@ internal sealed class ScreenshotEditorForm : Form
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (_snapSizes.Length > 0 && e.KeyCode == Keys.ControlKey) { UpdateFrame(_resizePointer); Invalidate(); }
         if (_inlineText is not null)
         {
             if (e.KeyCode == Keys.Enter) { CommitInlineText(); e.SuppressKeyPress = true; }
             else if (e.KeyCode == Keys.Escape) { CommitInlineText(false); e.SuppressKeyPress = true; }
+            return;
+        }
+        if (_selected >= 0 && _original == null && e.KeyCode is Keys.Delete or Keys.Escape)
+        {
+            if (e.KeyCode == Keys.Delete)
+            {
+                Active.Undo.Push((_selected, _marks[_selected], true));
+                _marks.RemoveAt(_selected);
+            }
+            Deselect();
+            e.SuppressKeyPress = true;
             return;
         }
         if (_pathPoints.Count > 0)
@@ -329,6 +444,11 @@ internal sealed class ScreenshotEditorForm : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        if (_inlineText is null && _drag == DragMode.None && _original == null)
+        {
+            if (keyData == (Keys.Control | Keys.V)) { PasteClipboard(); return true; }
+            if (keyData == (Keys.Control | Keys.C)) { CopyCurrentImage(); return true; }
+        }
         if (_inlineText is not null && keyData == Keys.Enter) { CommitInlineText(); return true; }
         if (_inlineText is not null && keyData == Keys.Escape) { CommitInlineText(false); return true; }
         if (_pathPoints.Count > 0 && keyData == Keys.Enter) { FinishPath(); return true; }
@@ -362,7 +482,9 @@ internal sealed class ScreenshotEditorForm : Form
     {
         base.OnMouseDown(e);
         if (e.Button != MouseButtons.Left) return;
+        Focus();
         CommitInlineText();
+        if (_tool == DrawingTool.Objects) { BeginObject(e); return; }
         if (_tool is DrawingTool.Polyline or DrawingTool.Curve or DrawingTool.PolylineArrow or DrawingTool.CurveArrow)
         {
             if (!_selection.Contains(e.Location)) return;
@@ -393,6 +515,13 @@ internal sealed class ScreenshotEditorForm : Form
         if (_drag == DragMode.None) return;
         _dragStart = e.Location;
         _dragBounds = _selection;
+        if (_drag is not (DragMode.Draw or DragMode.Move) && _parts.Count > 1)
+        {
+            // Preserve part numbers while excluding the active frame.
+            _snapSizes = _parts.Select((p, i) => i == _index ? Size.Empty : p.Area.Size).ToArray();
+            _resizePointer = _dragStart;
+            _toolbar.Visible = _actions.Visible = false;
+        }
         _drawing.Clear();
         _shapeConstrained = ShiftPressed();
         if (_drag == DragMode.Draw) _drawing.Add(e.Location);
@@ -402,7 +531,7 @@ internal sealed class ScreenshotEditorForm : Form
     private void FinishPath()
     {
         if (_pathPoints.Count >= 2)
-            _marks.Add(new Mark(_pathTool, _pathColor, _pathWidth, _pathPoints.ToArray()));
+            AddMark(new Mark(_pathTool, _pathColor, _pathWidth, _pathPoints.ToArray()));
         _pathPoints.Clear();
         Invalidate();
     }
@@ -412,7 +541,7 @@ internal sealed class ScreenshotEditorForm : Form
         _textOrigin = point;
         _textColor = _color;
         _textWidth = (float)_width.Value;
-        var font = new Font(SystemFonts.MessageBoxFont!.FontFamily, Math.Max(10, _textWidth * 4), FontStyle.Bold, GraphicsUnit.Pixel);
+        var font = TextFont(_letters, _textWidth);
         var input = new TextBox
         {
             Location = point, Width = Math.Max(12, Math.Min(200, _selection.Right - point.X)),
@@ -443,13 +572,17 @@ internal sealed class ScreenshotEditorForm : Form
         input.Dispose();
         font.Dispose();
         if (apply && text.Length > 0)
-            _marks.Add(new Mark(DrawingTool.Text, _textColor, _textWidth, [_textOrigin], text));
+        {
+            if (_selected >= 0) Replace(_marks[_selected] with { Text = text });
+            else AddMark(new Mark(DrawingTool.Text, _textColor, _textWidth, [_textOrigin], text, Letters: _letters));
+        }
         Invalidate();
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (_original != null) { MoveObject(e.Location); return; }
         if (_pathPoints.Count > 0 && _tool is (DrawingTool.Polyline or DrawingTool.Curve or DrawingTool.PolylineArrow or DrawingTool.CurveArrow))
         {
             _pathHover = new Point(Math.Clamp(e.X, _selection.Left, _selection.Right), Math.Clamp(e.Y, _selection.Top, _selection.Bottom));
@@ -478,7 +611,7 @@ internal sealed class ScreenshotEditorForm : Form
         }
         else if (_drag == DragMode.Draw)
         {
-            if (_tool is DrawingTool.Rectangle or DrawingTool.Ellipse or DrawingTool.Star or DrawingTool.Heart or DrawingTool.Triangle or DrawingTool.Diamond)
+            if (IsShape(_tool))
             {
                 _shapeConstrained = ShiftPressed();
                 point = ConstrainShape(_dragStart, point, _shapeConstrained);
@@ -487,7 +620,49 @@ internal sealed class ScreenshotEditorForm : Form
             else if (_drawing.Count == 1) _drawing.Add(point);
             else _drawing[1] = point;
         }
-        else _selection = ResizeSelection(_dragBounds, _dragStart, point, _drag, ClientSize, _shape != "Прямоугольник");
+        else
+        {
+            UpdateFrame(point);
+        }
+        Invalidate();
+    }
+
+    private void UpdateFrame(Point point)
+    {
+        _resizePointer = point;
+        var old = _selection;
+        bool square = _shape != "Прямоугольник";
+        var area = ResizeSelection(_dragBounds, _dragStart, point, _drag, ClientSize, square);
+        _guide = default;
+        if (_snapSizes.Length > 0 && point != _dragStart && (ModifierKeys & Keys.Control) == 0)
+        {
+            bool left = _drag is DragMode.Left or DragMode.TopLeft or DragMode.BottomLeft;
+            bool top = _drag is DragMode.Top or DragMode.TopLeft or DragMode.TopRight;
+            _fixedCorner = new Point(left ? area.Right : area.Left, top ? area.Bottom : area.Top);
+            var moving = new Point(left ? area.Left : area.Right, top ? area.Top : area.Bottom);
+            _guide = CaptureOverlay.SnapSelection(_fixedCorner, moving, ClientSize, _snapSizes,
+                _drag is not (DragMode.Top or DragMode.Bottom), _drag is not (DragMode.Left or DragMode.Right), square);
+            area = _guide.Area;
+        }
+        _selection = area;
+        if (!Fits(CombinedSize)) { _selection = old; _guide = default; }
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+        if (_snapSizes.Length > 0 && e.KeyCode == Keys.ControlKey) { UpdateFrame(_resizePointer); Invalidate(); }
+    }
+
+    protected override void OnMouseCaptureChanged(EventArgs e)
+    {
+        base.OnMouseCaptureChanged(e);
+        if (Capture || _snapSizes.Length == 0) return;
+        _snapSizes = [];
+        _guide = default;
+        _drag = DragMode.None;
+        _toolbar.Visible = _actions.Visible = true;
+        PositionToolbars();
         Invalidate();
     }
 
@@ -502,6 +677,15 @@ internal sealed class ScreenshotEditorForm : Form
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        if (_original is Mark before)
+        {
+            MoveObject(e.Location);
+            if (!before.Points.SequenceEqual(_marks[_selected].Points))
+                Active.Undo.Push((_selected, before, false));
+            _original = null;
+            Capture = false;
+            return;
+        }
         if (_drag == DragMode.None) return;
         bool preserveConstraint = _shapeConstrained;
         OnMouseMove(e);
@@ -511,10 +695,10 @@ internal sealed class ScreenshotEditorForm : Form
             _drag = DragMode.None; Capture = false; PositionCopyRegionButton(); Invalidate(); return;
         }
         if (_drag == DragMode.Draw && preserveConstraint && _drawing.Count >= 2 &&
-            _tool is DrawingTool.Rectangle or DrawingTool.Ellipse or DrawingTool.Star or DrawingTool.Heart or DrawingTool.Triangle or DrawingTool.Diamond)
+            IsShape(_tool))
             _drawing[1] = ConstrainShape(_dragStart, _drawing[1], true);
         if (_drag == DragMode.Draw && _drawing.Count >= 2 && _drawing.Any(point => point != _drawing[0]))
-            _marks.Add(new Mark(_tool, _color, (float)_width.Value, _drawing.ToArray(), FillColor: CurrentFill, CornerRadius: (float)_cornerRadius.Value));
+            AddMark(new Mark(_tool, _color, (float)_width.Value, _drawing.ToArray(), FillColor: CurrentFill, CornerRadius: (float)_cornerRadius.Value));
         _drawing.Clear(); _drag = DragMode.None; Capture = false;
         PositionToolbars(); Invalidate();
     }
@@ -586,10 +770,17 @@ internal sealed class ScreenshotEditorForm : Form
         }
         if (_drag == DragMode.Draw && _drawing.Count >= 2) DrawMark(g, new Mark(_tool, _color, (float)_width.Value, _drawing.ToArray(), FillColor: CurrentFill, CornerRadius: (float)_cornerRadius.Value));
         g.Restore(state);
-        using var border = new Pen(Color.DeepSkyBlue, 2);
+        DrawSelection(g);
+        using var handles = new SolidBrush(CaptureOverlay.PartColor(_index + 1));
+        using var border = new Pen(handles, 2);
         if (_shape == "Круг") g.DrawEllipse(border, _selection); else g.DrawRectangle(border, _selection);
         foreach (var point in Handles(_selection))
-            g.FillRectangle(Brushes.DeepSkyBlue, point.X - 4, point.Y - 4, 8, 8);
+            g.FillRectangle(handles, point.X - 4, point.Y - 4, 8, 8);
+        if (_guide.WidthPart != 0 || _guide.HeightPart != 0)
+        {
+            using var font = new Font(Font.FontFamily, 12, FontStyle.Bold);
+            CaptureOverlay.DrawGuides(g, _guide, _fixedCorner, font, ClientSize);
+        }
     }
 
     private static IEnumerable<Point> Handles(Rectangle r) =>
@@ -604,14 +795,19 @@ internal sealed class ScreenshotEditorForm : Form
         var first = mark.Points[0];
         if (mark.Tool == DrawingTool.Text)
         {
-            using var font = new Font(SystemFonts.MessageBoxFont!.FontFamily, Math.Max(10, mark.Width * 4), FontStyle.Bold, GraphicsUnit.Pixel);
-            using var brush = new SolidBrush(mark.Color);
-            g.DrawString(mark.Text, font, brush, first);
+            DrawCaption(g, mark);
             return;
         }
         if (mark.Points.Length < 2) return;
         var last = mark.Points[^1];
         var bounds = Rectangle.FromLTRB(Math.Min(first.X, last.X), Math.Min(first.Y, last.Y), Math.Max(first.X, last.X), Math.Max(first.Y, last.Y));
+        if (mark.Picture is Bitmap picture)
+        {
+            if (bounds.Size == picture.Size) g.DrawImageUnscaled(picture, bounds.Location);
+            else if (bounds.Width > 0 && bounds.Height > 0) g.DrawImage(picture, bounds);
+            return;
+        }
+        if (StyledArrow(mark.Tool)) { DrawArrowDesign(g, mark); return; }
         using var fill = new SolidBrush(mark.FillColor);
         switch (mark.Tool)
         {
@@ -622,9 +818,6 @@ internal sealed class ScreenshotEditorForm : Form
                 break;
             case DrawingTool.DoubleArrow:
                 using (var cap = new AdjustableArrowCap(4, 5, true)) { pen.CustomStartCap = cap; pen.CustomEndCap = cap; g.DrawLine(pen, first, last); }
-                break;
-            case DrawingTool.Redact:
-                using (var cover = new SolidBrush(Color.FromArgb(255, mark.Color))) g.FillRectangle(cover, bounds);
                 break;
             case DrawingTool.Rectangle:
                 if (bounds.Width > 0 && bounds.Height > 0)
@@ -650,6 +843,7 @@ internal sealed class ScreenshotEditorForm : Form
                     else g.DrawLines(pen, mark.Points);
                 }
                 break;
+            case var design when ExtraShape(design):
             case DrawingTool.Star:
             case DrawingTool.Heart:
             case DrawingTool.Triangle:
@@ -668,7 +862,8 @@ internal sealed class ScreenshotEditorForm : Form
     {
         var path = new GraphicsPath();
         float cx = r.Left + r.Width / 2f, cy = r.Top + r.Height / 2f;
-        if (tool == DrawingTool.Star)
+        if (ExtraShape(tool)) AddDesign(path, tool, r, cornerRadius);
+        else if (tool == DrawingTool.Star)
         {
             var points = new PointF[10];
             for (int i = 0; i < points.Length; i++)
@@ -753,7 +948,7 @@ internal sealed class ScreenshotEditorForm : Form
         {
             CommitInlineText();
             FinishPath();
-            using var image = RenderImage();
+            using var image = _copyRegion is null ? RenderImage() : RenderPart(Active);
             if (_copyRegion is Rectangle region)
             {
                 var crop = Rectangle.Intersect(new Rectangle(region.X - _selection.X, region.Y - _selection.Y, region.Width, region.Height), new Rectangle(Point.Empty, image.Size));
@@ -772,24 +967,153 @@ internal sealed class ScreenshotEditorForm : Form
         }
     }
 
+    internal async Task<DialogResult> EditAsync()
+    {
+        while (true)
+        {
+            var result = ShowDialog();
+            if (result != DialogResult.Yes) return result;
+            using var prompt = new Form
+            {
+                Text = L("Прокрутите страницу или смените окно", "Scroll or switch windows"),
+                TopMost = true, StartPosition = FormStartPosition.CenterScreen,
+                FormBorderStyle = FormBorderStyle.FixedToolWindow, ClientSize = new Size(390, 52)
+            };
+            var capture = new Button { Text = L("Выбрать следующий фрагмент", "Select next area"),
+                Bounds = new Rectangle(8, 8, 248, 36), DialogResult = DialogResult.OK };
+            var back = new Button { Text = L("Вернуться", "Back"),
+                Bounds = new Rectangle(264, 8, 118, 36), DialogResult = DialogResult.Cancel };
+            prompt.Controls.AddRange([capture, back]);
+            prompt.AcceptButton = capture;
+            prompt.CancelButton = back;
+            if (prompt.ShowDialog() != DialogResult.OK) continue;
+            await Task.Delay(180);
+            try
+            {
+                if (SystemInformation.VirtualScreen != _desktop)
+                    throw new InvalidOperationException(L("Изменились размеры рабочего стола.", "Desktop dimensions changed."));
+                using var next = ScreenTools.Capture(_desktop);
+                using var overlay = new CaptureOverlay(rectangleOnly: true, background: next,
+                    previousSizes: _parts.Select(part => part.Area.Size).ToArray());
+                if (overlay.ShowDialog() == DialogResult.OK) Append(next, overlay.SelectedArea);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+    }
+
+    internal Rectangle OutputArea => new(new Point(_desktop.X + _parts[0].Area.X, _desktop.Y + _parts[0].Area.Y), CombinedSize);
+
+    private Size CombinedSize => LayoutBounds(CurrentLayout()).Size;
+
+    private static bool Fits(Size size) => (long)size.Width * size.Height <= 30_000_000 && size.Height <= 65535 && size.Width <= 65535;
+
+    internal void Append(Bitmap next, Rectangle area)
+    {
+        if (next.Size != _desktop.Size || !_desktop.Contains(area) || area.Width < 5 || area.Height < 5)
+            throw new ArgumentException(L("Недопустимая область снимка.", "Invalid screenshot area."));
+        var bounds = LayoutBounds(CurrentLayout());
+        if (!Fits(new Size(Math.Max(bounds.Width, area.Width), bounds.Height + area.Height)))
+            throw new InvalidOperationException(L("Уменьшите фрагмент. Максимум 30 млн пикселей и 65 535 пикселей по каждой стороне.",
+                "Reduce the selection. Maximum 30 million pixels and 65,535 pixels per side."));
+        if ((long)next.Width * next.Height * (_parts.Count + 1) > 150_000_000)
+            throw new InvalidOperationException(L("Достигнут предел памяти для фрагментов.", "Frame memory limit reached."));
+        area.Offset(-_desktop.X, -_desktop.Y);
+        _parts.Add(new Part((Bitmap)next.Clone(), area, "Прямоугольник"));
+        _layout?.Add(new Layer(_parts.Count - 1, new Point(bounds.Left, bounds.Bottom)));
+        SwitchPart(_parts.Count - 1);
+    }
+
+    private readonly ContextMenuStrip _partMenu = new();
+
+    internal ContextMenuStrip PreparePartMenu()
+    {
+        while (_partMenu.Items.Count < _parts.Count)
+        {
+            int index = _partMenu.Items.Count;
+            var swatch = new Bitmap(16, 16);
+            using (var graphics = Graphics.FromImage(swatch))
+            using (var brush = new SolidBrush(CaptureOverlay.PartColor(index + 1)))
+            {
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                graphics.FillEllipse(brush, 1, 1, 13, 13);
+                graphics.DrawEllipse(Pens.DimGray, 1, 1, 13, 13);
+            }
+            _icons.Add(swatch);
+            _partMenu.Items.Add(new ToolStripMenuItem("", swatch, (_, _) => SwitchPart(index)));
+        }
+        for (int i = 0; i < _parts.Count; i++)
+        {
+            var item = (ToolStripMenuItem)_partMenu.Items[i];
+            var area = _parts[i].Area;
+            item.Text = $"{i + 1}   {area.Width} × {area.Height}";
+            item.Checked = i == _index;
+        }
+        return _partMenu;
+    }
+
+    internal void SwitchPart(int index)
+    {
+        CommitInlineText();
+        FinishPath();
+        Deselect();
+        _index = index;
+        ClearCopyRegion();
+        _tool = _marks.Count == 0 ? DrawingTool.Selection : DrawingTool.Objects;
+        Cursor = _tool == DrawingTool.Selection ? Cursors.SizeAll : Cursors.Arrow;
+        _navigate.BackColor = CaptureOverlay.PartColor(index + 1);
+        _navigate.ForeColor = CaptureOverlay.PartInk(_navigate.BackColor);
+        _navigate.Text = $"{index + 1} / {_parts.Count} ▾";
+        _navigate.Visible = _preview.Visible = _parts.Count > 1;
+        UpdateToolButtons();
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        PositionToolbars();
+    }
+
     internal Bitmap RenderImage()
     {
-        if ((long)_selection.Width * _selection.Height > 30_000_000)
+        if (_parts.Count == 1) return RenderPart(Active);
+        var layout = CurrentLayout();
+        var bounds = LayoutBounds(layout);
+        var image = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb);
+        try
+        {
+            using var g = Graphics.FromImage(image);
+            g.Clear(Color.Transparent);
+            foreach (var layer in layout)
+            {
+                using var frame = RenderPart(_parts[layer.Index]);
+                g.DrawImageUnscaled(frame, layer.At.X - bounds.Left, layer.At.Y - bounds.Top);
+            }
+            return image;
+        }
+        catch { image.Dispose(); throw; }
+    }
+
+    private static Bitmap RenderPart(Part part)
+    {
+        if ((long)part.Area.Width * part.Area.Height > 30_000_000)
             throw new InvalidOperationException(L("Область снимка слишком велика (максимум 30 млн пикселей).", "The screenshot area is too large (30 million pixels maximum)."));
-        var result = new Bitmap(_selection.Width, _selection.Height, PixelFormat.Format32bppArgb);
+        var result = new Bitmap(part.Area.Width, part.Area.Height, PixelFormat.Format32bppArgb);
         try
         {
             using var graphics = Graphics.FromImage(result);
             graphics.Clear(Color.Transparent);
-            if (_shape == "Круг")
+            if (part.Shape == "Круг")
             {
                 using var path = new GraphicsPath();
                 path.AddEllipse(0, 0, result.Width - 1, result.Height - 1);
                 graphics.SetClip(path);
             }
-            graphics.DrawImage(_background, new Rectangle(0, 0, result.Width, result.Height), _selection, GraphicsUnit.Pixel);
-            graphics.TranslateTransform(-_selection.X, -_selection.Y);
-            foreach (var mark in _marks) DrawMark(graphics, mark);
+            graphics.DrawImage(part.Background, new Rectangle(0, 0, result.Width, result.Height), part.Area, GraphicsUnit.Pixel);
+            graphics.TranslateTransform(-part.Area.X, -part.Area.Y);
+            foreach (var mark in part.Marks) DrawMark(graphics, mark);
             return result;
         }
         catch { result.Dispose(); throw; }
