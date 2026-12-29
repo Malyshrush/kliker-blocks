@@ -4,6 +4,63 @@ namespace KlikerBlocks;
 
 internal static class MainWindowLayoutSmoke
 {
+    internal static void GraphFiles()
+    {
+        UiLanguage.Configure("ru");
+        var folder = Directory.CreateTempSubdirectory("Примеры графов ");
+        try
+        {
+            string path = Path.Combine(folder.FullName, "Живая печать.KLB");
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "Examples", "Notepad_live_typing.klb"), path);
+            string other = Path.Combine(AppContext.BaseDirectory, "Examples", "Notepad_dialog.klb");
+            var expected = ProjectCompatibility.Read(path);
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            using var form = new MainForm(uiPreview: true, openPath: Program.ProjectPathFromArguments([path]))
+                { StartPosition = FormStartPosition.Manual, Location = new Point(10, 10), Opacity = 0, ShowInTaskbar = false };
+            T Field<T>(string name) => (T)typeof(MainForm).GetField(name, flags)!.GetValue(form)!;
+            static void Check(bool passed, string name)
+            {
+                if (!passed) throw new InvalidOperationException("File open: " + name);
+            }
+            static bool Drop(Control control, params string[] files)
+            {
+                var data = new DataObject(DataFormats.FileDrop, files);
+                var args = new DragEventArgs(data, 0, 0, 0, DragDropEffects.Copy, DragDropEffects.None);
+                typeof(Control).GetMethod("OnDragEnter", flags)!.Invoke(control, [args]);
+                if (args.Effect != DragDropEffects.Copy || !control.AllowDrop) return false;
+                typeof(Control).GetMethod("OnDragDrop", flags)!.Invoke(control, [args]);
+                return args.Effect == DragDropEffects.Copy;
+            }
+            form.Show();
+            Application.DoEvents();
+            var graph = Field<GraphCanvas>("_graph");
+            var code = Field<RichTextBox>("_graphCode");
+            Check(Field<string>("_file") == path && Field<object?>("_cancel") == null &&
+                GraphCodeCodec.Serialize(Field<ProjectModel>("_project")) == GraphCodeCodec.Serialize(expected), "open without running");
+            Check(Program.ProjectPathFromArguments(["--scheduled-run", path]) == null &&
+                Program.ProjectPathFromArguments(["note.klnote"]) == null, "separate launches");
+            Check(!Drop(graph, path, other) && !Drop(graph, "image.png"), "reject unsupported drops");
+            Check(Drop(graph, other) && Field<string>("_file") == other, "canvas");
+            typeof(MainForm).GetMethod("SwitchEditorView", flags)!.Invoke(form, [true]);
+            var original = Field<ProjectModel>("_project").Nodes.Count;
+            Check(Drop(code, path) && GraphCodeCodec.Parse(code.Text).Count == expected.Nodes.Count &&
+                Field<bool>("_codeDirty") && Field<ProjectModel>("_project").Nodes.Count == original, "code draft");
+            typeof(MainForm).GetMethod("SwitchEditorView", flags)!.Invoke(form, [false]);
+            Check(Field<ProjectModel>("_project").Nodes.Count == expected.Nodes.Count, "apply draft");
+            string raw = Path.Combine(folder.FullName, "Исходный код.txt");
+            File.WriteAllText(raw, GraphCodeCodec.Serialize(expected));
+            using var fresh = new MainForm(uiPreview: true)
+                { StartPosition = FormStartPosition.Manual, Location = new Point(10, 10), Opacity = 0, ShowInTaskbar = false };
+            fresh.Show();
+            Application.DoEvents();
+            var canvas = (GraphCanvas)typeof(MainForm).GetField("_graph", flags)!.GetValue(fresh)!;
+            Check(Drop(canvas, raw) && ((ProjectModel)typeof(MainForm).GetField("_project", flags)!.GetValue(fresh)!).Nodes.Count ==
+                expected.Nodes.Count, "plain text graph on new canvas");
+            Console.WriteLine($"Graph file launch, canvas drop, plain text and code draft passed ({expected.Nodes.Count} blocks).");
+        }
+        finally { folder.Delete(true); }
+    }
+
     internal static void Run()
     {
         static IEnumerable<Control> Descendants(Control root)

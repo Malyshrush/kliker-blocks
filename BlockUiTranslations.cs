@@ -250,6 +250,21 @@ SETVAR: имя переменной берётся из строки|SETVAR: var
 STRSEPARATE: части строки в массив|STRSEPARATE: split string into array|STRSEPARATE : découper en tableau|STRSEPARATE: dividir cadena en matriz|STRSEPARATE：将字符串拆入数组
 TFREADARR/TFWRITEARR: по одной строке на элемент|TFREADARR/TFWRITEARR: one line per item|TFREADARR/TFWRITEARR : une ligne par élément|TFREADARR/TFWRITEARR: una línea por elemento|TFREADARR/TFWRITEARR：每个元素一行
 UNDEFINE: удалить переменную и одноимённый массив|UNDEFINE: remove variable and same-named array|UNDEFINE : supprimer variable et tableau homonyme|UNDEFINE: eliminar variable y matriz homónima|UNDEFINE：删除变量及同名数组
+Пауза между символами, мс (0–60000)|Delay between characters, ms (0–60000)|Délai entre caractères, ms (0–60000)|Pausa entre caracteres, ms (0–60000)|字符间隔，毫秒 (0–60000)
+Проверять заголовок окна (необязательно)|Check window title (optional)|Vérifier le titre de la fenêtre (facultatif)|Verificar el título de la ventana (opcional)|检查窗口标题（可选）
+Цвет фона SkyNotes (#RRGGBB)|SkyNotes background color (#RRGGBB)|SkyNotes background color (#RRGGBB)|SkyNotes background color (#RRGGBB)|SkyNotes background color (#RRGGBB)
+Цвет рамки SkyNotes (#RRGGBB)|SkyNotes border color (#RRGGBB)|SkyNotes border color (#RRGGBB)|SkyNotes border color (#RRGGBB)|SkyNotes border color (#RRGGBB)
+Показывать текст|Show text|Show text|Show text|Show text
+Показывать изображение|Show image|Show image|Show image|Show image
+Сохранять пропорции изображения|Keep image aspect ratio|Keep image aspect ratio|Keep image aspect ratio|Keep image aspect ratio
+Доля секции текста, % (10–90)|Text section share, % (10–90)|Text section share, % (10–90)|Text section share, % (10–90)|Text section share, % (10–90)
+Масштаб картинки, % (10–1000)|Image zoom, % (10–1000)|Image zoom, % (10–1000)|Image zoom, % (10–1000)|Image zoom, % (10–1000)
+Смещение картинки по X, px (±10000)|Image X offset, px (±10000)|Image X offset, px (±10000)|Image X offset, px (±10000)|Image X offset, px (±10000)
+Смещение картинки по Y, px (±10000)|Image Y offset, px (±10000)|Image Y offset, px (±10000)|Image Y offset, px (±10000)|Image Y offset, px (±10000)
+Новый текст полужирный|New text bold|New text bold|New text bold|New text bold
+Новый текст курсивом|New text italic|New text italic|New text italic|New text italic
+Подчеркнуть новый текст|Underline new text|Underline new text|Underline new text|Underline new text
+Зачеркнуть новый текст|Strike through new text|Strike through new text|Strike through new text|Strike through new text
 Unicode-текст в активное окно|Unicode text to active window|Texte Unicode vers la fenêtre active|Texto Unicode a la ventana activa|向活动窗口输入 Unicode 文本
 WM_SETTEXT с таймаутом 500 мс|WM_SETTEXT with 500 ms timeout|WM_SETTEXT avec délai de 500 ms|WM_SETTEXT con espera máxima de 500 ms|WM_SETTEXT，超时 500 毫秒
 X на экране|Screen X|X à l’écran|X en pantalla|屏幕 X

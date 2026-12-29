@@ -1,0 +1,111 @@
+{
+  "Version": 1,
+  "ScriptName": "Давай играть вместе",
+  "RunMode": "Один проход",
+  "CycleDelayMs": 30,
+  "Nodes": [
+    {
+      "Id": "5a0e6737-83cf-4704-a41d-d25005babdf1",
+      "Kind": "Start",
+      "X": 40,
+      "Y": 80,
+      "Values": {},
+      "Links": {
+        "Далее": "3bb40810-42db-4cb1-939d-e7432a3d36d7"
+      }
+    },
+    {
+      "Id": "3bb40810-42db-4cb1-939d-e7432a3d36d7",
+      "Kind": "DateTools",
+      "X": 340,
+      "Y": 80,
+      "Values": {
+        "Action": "Форматировать",
+        "Time": "",
+        "Amount": "1",
+        "Format": "yyyyMMdd_HHmmss_fff",
+        "Result": "stamp"
+      },
+      "Links": {
+        "Далее": "5fba96ea-d21e-4b45-a41a-03ca23652aa6"
+      }
+    },
+    {
+      "Id": "5fba96ea-d21e-4b45-a41a-03ca23652aa6",
+      "Kind": "CreateFile",
+      "X": 640,
+      "Y": 80,
+      "Values": {
+        "Path": "Dialog-${stamp}.txt",
+        "Content": "Давай играть вместе\nИгрок 1: Привет! Сыграем партию в шахматы?\nИгрок 2: Давай! Только сегодня без подсказок компьютера.\nИгрок 1: Договорились. Ты каким цветом хочешь играть?\nИгрок 2: Чёрными. Хочу попробовать новую защиту.\nИгрок 1: Тогда я начинаю. Пешка на e4!\nИгрок 2: А я отвечаю c5. Узнаёшь дебют?\nИгрок 1: Сицилианская защита! Вывожу коня на f3.\nИгрок 2: Пешка на d6. Теперь твой ход.\nИгрок 1: Играю d4. Посмотрим, кому достанется центр.\nИгрок 2: Беру пешку на d4. Вот теперь начинается самое интересное!",
+        "Result": "created_file"
+      },
+      "Links": {
+        "Далее": "be3d105e-02e5-4b9c-bd13-dbffde1e0870"
+      }
+    },
+    {
+      "Id": "be3d105e-02e5-4b9c-bd13-dbffde1e0870",
+      "Kind": "RunFile",
+      "X": 940,
+      "Y": 80,
+      "Values": {
+        "Path": "C:\\Windows\\System32\\notepad.exe",
+        "Arguments": "\"${created_file}\"",
+        "WaitForExit": "Нет",
+        "TimeoutMs": "0"
+      },
+      "Links": {
+        "Далее": "5934725a-4f2e-42fc-8d6f-ab726e6be8a6"
+      }
+    },
+    {
+      "Id": "5934725a-4f2e-42fc-8d6f-ab726e6be8a6",
+      "Kind": "WaitEvent",
+      "X": 1240,
+      "Y": 80,
+      "Values": {
+        "EventType": "Окно появилось",
+        "WindowTitle": "Dialog-${stamp}",
+        "TimeoutMs": "15000",
+        "Path": "watch.txt"
+      },
+      "Links": {
+        "Событие": "c2a06e19-5fb9-479e-87e5-28f210275cd5",
+        "Таймаут": "3fdda4b5-067c-46d8-a0be-3ab445287c49"
+      }
+    },
+    {
+      "Id": "c2a06e19-5fb9-479e-87e5-28f210275cd5",
+      "Kind": "Log",
+      "X": 1540,
+      "Y": 80,
+      "Values": {
+        "Text": "Окно с диалогом найдено. Файл — ${created_file}"
+      },
+      "Links": {
+        "Далее": "831a1ccd-9383-4777-bbac-3e93624a50b4"
+      }
+    },
+    {
+      "Id": "3fdda4b5-067c-46d8-a0be-3ab445287c49",
+      "Kind": "Log",
+      "X": 1540,
+      "Y": 320,
+      "Values": {
+        "Text": "За 15 секунд окно не найдено. Диалог сохранён в ${created_file}"
+      },
+      "Links": {
+        "Далее": "831a1ccd-9383-4777-bbac-3e93624a50b4"
+      }
+    },
+    {
+      "Id": "831a1ccd-9383-4777-bbac-3e93624a50b4",
+      "Kind": "Stop",
+      "X": 1840,
+      "Y": 80,
+      "Values": {},
+      "Links": {}
+    }
+  ]
+}

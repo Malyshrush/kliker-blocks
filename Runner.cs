@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace KlikerBlocks;
 
-internal sealed class Runner(ProjectModel project, Action<string> log, Action<int, int> displacement,
+internal sealed partial class Runner(ProjectModel project, Action<string> log, Action<int, int> displacement,
     string? baseDirectory = null, Action<Guid, CursorWatchState?>? watchStatus = null,
     Func<byte, (bool Down, bool Pressed)>? keyState = null, Action<int, int>? relativeMove = null,
     Action<Guid, bool>? conditionStatus = null, ScreenAnalysisBuffer? initialScreenBuffer = null,
@@ -161,6 +161,20 @@ internal sealed class Runner(ProjectModel project, Action<string> log, Action<in
         await _windowScope.WaitForOpenAsync(cancel);
     }
 
+    internal static async Task TypePacedAsync(string text, int delay, Action<string> send,
+        Func<bool> focused, Func<int, CancellationToken, Task> wait, CancellationToken cancel)
+    {
+        if (delay is < 0 or > 60000) throw new InvalidOperationException("Пауза между символами должна быть от 0 до 60000 мс.");
+        var elements = System.Globalization.StringInfo.GetTextElementEnumerator(text);
+        while (elements.MoveNext())
+        {
+            if (elements.ElementIndex > 0) await wait(delay, cancel);
+            cancel.ThrowIfCancellationRequested();
+            if (!focused()) throw new InvalidOperationException("Активное окно изменилось. Ввод текста остановлен.");
+            send(elements.GetTextElement());
+        }
+    }
+
     private async Task WithInputAsync(Func<Task> action, CancellationToken cancel, bool foregroundOnly = false)
     {
         await PausePointAsync(cancel);
@@ -259,6 +273,8 @@ internal sealed class Runner(ProjectModel project, Action<string> log, Action<in
     public Task RunAsync(CancellationToken cancel, CheckpointState? resume = null,
         IReadOnlyDictionary<string, string>? initialValues = null)
     {
+        _gates.Clear(); _timers.Clear();
+        _variables.ProjectFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_baseDirectory));
         _ = SpeedTime(0, _playbackSpeed);
         if (initialValues is not null)
             foreach (var (name, value) in initialValues) _variables.Set(name, value);
@@ -349,7 +365,7 @@ internal sealed class Runner(ProjectModel project, Action<string> log, Action<in
     }
 
     internal static bool IsBooleanCondition(string kind) => kind is
-        "IfVariable" or "IfExpression" or "IfMoved" or "IfPixel" or "IfKeyDown" or "IfWindow" or "LanguagePair" or "IfPathExists";
+        "IfProcess" or "IfClipboard" or "IfTime" or "Chance" or "RunGate" or "CompareFiles" or "IfVariable" or "IfExpression" or "IfMoved" or "IfPixel" or "IfKeyDown" or "IfWindow" or "LanguagePair" or "IfPathExists";
 
     private Guid? LogicNext(BlockNode node, string port)
     {
@@ -429,7 +445,7 @@ internal sealed class Runner(ProjectModel project, Action<string> log, Action<in
             try
             {
             string? traceOutput = null;
-            var node = resolvedNode = ResolveVariables(sourceNode);
+            var node = resolvedNode = sourceNode.Kind == "RepeatUntil" ? sourceNode : ResolveVariables(sourceNode);
             switch (node.Kind)
             {
                 case "Start": current = node.Link("Далее"); break;
@@ -458,6 +474,78 @@ internal sealed class Runner(ProjectModel project, Action<string> log, Action<in
                 case "ArraySet":
                     _variables.SetArray(node.Value("Name"), node.Int("Index"), node.Value("Value"));
                     current = node.Link("Далее");
+                    break;
+                case "TryGroup":
+                {
+                    int timeout = node.Int("TimeoutMs");
+                    if (timeout is < 100 or > 3600000) throw new ArgumentOutOfRangeException("TimeoutMs");
+                    using var group = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                    group.CancelAfter(timeout);
+                    try
+                    {
+                        await Execute(node.Link("Тело"), group.Token, callDepth, rootFlow: false);
+                        group.Token.ThrowIfCancellationRequested();
+                        traceOutput = "Далее";
+                    }
+                    catch (OperationCanceledException) when (group.IsCancellationRequested && !cancel.IsCancellationRequested)
+                    {
+                        traceOutput = "Таймаут";
+                    }
+                    catch (Exception ex) when (ex is not (OperationCanceledException or SubReturnSignal or LoopSignal))
+                    {
+                        _variables.Set("_last_error", ex.Message);
+                        traceOutput = "Ошибка";
+                    }
+                    current = node.Link(traceOutput);
+                    break;
+                }
+                case "WindowsAction" or "ClipboardImage":
+                    await WithInputAsync(() => DesktopAction(node, cancel), cancel);
+                    current = node.Link("Далее");
+                    break;
+                case "BreakLoop":
+                case "ContinueLoop":
+                    if (_loopDepth.Value == 0) throw new InvalidOperationException("Блок требует тело цикла.");
+                    throw new LoopSignal(node.Kind == "BreakLoop");
+                case "ForEachItem":
+                {
+                    var items = _variables.SnapshotList(node.Value("Array"));
+                    for (int i = 0; i < items.Length && Volatile.Read(ref _stopRequested) == 0; i++)
+                    {
+                        _variables.Set(node.Value("IndexVar"), i.ToString());
+                        _variables.Set(node.Value("Item"), items[i]);
+                        if (await LoopBody(node, cancel, callDepth)) break;
+                    }
+                    current = node.Link("Далее");
+                    break;
+                }
+                case "RepeatUntil":
+                {
+                    int limit = int.Parse(_variables.Resolve(node.Value("MaxIterations")));
+                    if (limit < 0) throw new InvalidOperationException("Отрицательный лимит цикла.");
+                    for (int i = 1; Volatile.Read(ref _stopRequested) == 0; i++)
+                    {
+                        if (await LoopBody(node, cancel, callDepth) || Volatile.Read(ref _stopRequested) != 0 ||
+                            ExpressionTrue(_variables.Resolve(node.Value("Expression")))) break;
+                        if (limit > 0 && i >= limit) throw new InvalidOperationException("Превышен лимит цикла.");
+                        if (i % 100 == 0) await Task.Yield();
+                    }
+                    current = node.Link("Далее");
+                    break;
+                }
+                case "PickPath" or "PathDetails" or "ScanFolder" or "CompareFiles" or "FileBatch":
+                    traceOutput = await FileOperation(node, cancel);
+                    current = node.Link(traceOutput);
+                    break;
+                case "TextTransform" or "RegexAll" or "JsonEdit" or "ListTools":
+                    DataOperation(node);
+                    current = node.Link("Далее");
+                    break;
+                case "RunGate" or "Chance" or "DateTools" or "IfTime" or "WaitClock" or "TimerTools"
+                    or "IfProcess" or "WindowsInfo" or "WaitSystem" or "IfClipboard":
+                    traceOutput = await SystemOperation(node, cancel);
+                    if (traceOutput is "Да" or "Нет") ReportIndicatorCondition(node, traceOutput == "Да");
+                    current = node.Link(traceOutput);
                     break;
                 case "ArrayAction":
                 {
@@ -539,7 +627,7 @@ internal sealed class Runner(ProjectModel project, Action<string> log, Action<in
                         cancel.ThrowIfCancellationRequested();
                         if (limit > 0 && count >= limit) throw new InvalidOperationException("Цикл «Пока условие» превысил максимум проходов.");
                         count++;
-                        await Execute(node.Link("Тело"), cancel, callDepth, rootFlow: false);
+                        if (await LoopBody(node, cancel, callDepth)) break;
                         if (count % 100 == 0) await Task.Yield();
                     }
                     current = node.Link("Далее");
@@ -699,7 +787,16 @@ internal sealed class Runner(ProjectModel project, Action<string> log, Action<in
                 {
                     await WithInputAsync(() =>
                     {
-                        NativeMouse.TypeUnicode(node.Value("Text"));
+                        var text = node.Value("Text");
+                        var delay = node.Int("CharacterDelayMs", 0);
+                        var title = node.Value("TargetTitle");
+                        var target = WindowTools.ForegroundHandle();
+                        if (!string.IsNullOrWhiteSpace(title) && (target == IntPtr.Zero || WindowTools.Find(title) != target))
+                            throw new InvalidOperationException("Целевое окно не активно. Ввод текста остановлен.");
+                        if (delay != 0)
+                            return TypePacedAsync(text, delay, NativeMouse.TypeUnicode, () => WindowTools.IsForegroundHandle(target),
+                                DelayWatchingScopeAsync, cancel);
+                        NativeMouse.TypeUnicode(text);
                         return Task.CompletedTask;
                     }, cancel);
                     current = node.Link("Далее");
@@ -1260,7 +1357,28 @@ internal sealed class Runner(ProjectModel project, Action<string> log, Action<in
                     }
                     var request = new NoteRequest(node.Value("Action"), _variables.Expand(node.Value("Id")), ResolveOptional("Path"),
                         node.Value("TextMode"), _variables.Expand(node.Value("Text")), node.Value("ImageMode"), ResolveOptional("ImagePath"),
-                        OptionalInt("X"), OptionalInt("Y"), OptionalInt("Width"), OptionalInt("Height"));
+                        OptionalInt("X"), OptionalInt("Y"), OptionalInt("Width"), OptionalInt("Height"),
+                        OptionalInt("WindowOpacity"), OptionalInt("BackgroundOpacity"), OptionalInt("BorderOpacity"),
+                        OptionalInt("BorderWidth"), node.Value("LayerMode"), node.Value("OverlayMode"),
+                        node.Value("ClickThrough"), _variables.Expand(node.Value("PenColor")).Trim(),
+                        OptionalInt("PenWidth"), _variables.Expand(node.Value("TextColor")).Trim(),
+                        _variables.Expand(node.Value("FontFamily")).Trim(), OptionalInt("FontSize"),
+                        node.Value("ClearInk"), node.Value("MarkIcons"), OptionalInt("EdgeTransparency"),
+                        OptionalInt("CornerTopLeft"), OptionalInt("CornerTopRight"),
+                        OptionalInt("CornerBottomRight"), OptionalInt("CornerBottomLeft"),
+                        BackgroundColor: _variables.Expand(node.Value("BackgroundColor")).Trim(),
+                        BorderColor: _variables.Expand(node.Value("BorderColor")).Trim(),
+                        TextVisible: node.Value("TextVisible", "Не менять"),
+                        ImageVisible: node.Value("ImageVisible", "Не менять"),
+                        PreserveImageAspect: node.Value("PreserveImageAspect", "Не менять"),
+                        SplitPercent: OptionalInt("SplitPercent"),
+                        ImageZoomPercent: OptionalInt("ImageZoomPercent"),
+                        ImageOffsetX: OptionalInt("ImageOffsetX"),
+                        ImageOffsetY: OptionalInt("ImageOffsetY"),
+                        Bold: node.Value("Bold", "Не менять"),
+                        Italic: node.Value("Italic", "Не менять"),
+                        Underline: node.Value("Underline", "Не менять"),
+                        Strikeout: node.Value("Strikeout", "Не менять"));
                     var value = await noteAction(request, cancel);
                     _variables.Set(node.Value("Result"), value);
                     current = node.Link("Далее");
@@ -1698,7 +1816,7 @@ internal sealed class Runner(ProjectModel project, Action<string> log, Action<in
                     for (var i = 0; i < repetitions && Volatile.Read(ref _stopRequested) == 0; i++)
                     {
                         if (repetitions <= 100) log($"Повторить: тело {i + 1}/{repetitions}");
-                        await Execute(node.Link("Тело"), cancel, callDepth, rootFlow: false);
+                        if (await LoopBody(node, cancel, callDepth)) break;
                     }
                     log("Повторить: переход к выходу «Далее»");
                     current = node.Link("Далее");
@@ -1855,6 +1973,7 @@ internal sealed class Runner(ProjectModel project, Action<string> log, Action<in
             errorAttempts.Remove(id);
             if (_stepRemaining > 0) _stepRemaining--;
             }
+            catch (LoopSignal) { throw; }
             catch (SubReturnSignal)
             {
                 if (sourceNode.LogActions) log(BlockTrace.Completed(sourceNode, null));

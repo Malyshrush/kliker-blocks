@@ -30,7 +30,7 @@ internal static class BlockExampleCatalog
         var noteRu = "Запустите один проход и посмотрите журнал выполнения. Выделенный в справке блок записывает свои действия, а соседние блоки показывают результат.";
         var noteEn = "Run once and inspect the execution journal. The featured block records its actions; surrounding blocks prepare input or show the result.";
 
-        if (kind is "MathVariable" or "IfVariable" or "IfExpression" or "WhileExpression" or "SwitchValue" or
+        if (kind is "MathVariable" or "IfVariable" or "IfExpression" or "RepeatUntil" or "WhileExpression" or "SwitchValue" or
             "SetVariableByName" or "UndefineVariable" or "DefineVariable" or "RadioDialog")
         {
             var init = Add("SetVariable", 1);
@@ -38,6 +38,12 @@ internal static class BlockExampleCatalog
             init.Values["Value"] = kind == "WhileExpression" ? "0" : kind == "RadioDialog" ? "1" : "2";
             Link(start, "Далее", init);
             before = init;
+        }
+        else if (kind is "ForEachItem" or "ListTools")
+        {
+            before = Add("StringSplit", 1);
+            before.Values["Array"] = "data";
+            Link(start, "Далее", before);
         }
         else if (kind is "IfPathExists" or "CopyFile" or "MoveFile" or "ZipArchive" or "DeleteFile" or "HideFile" or "HideFolder")
         {
@@ -153,7 +159,7 @@ internal static class BlockExampleCatalog
         }
 
         if (kind != "Start" && kind != "Description" && kind != "SubStart" &&
-            kind != "SubReturn" && kind != "BranchEnd" && kind != "MoveFound")
+            kind != "SubReturn" && kind != "BreakLoop" && kind != "ContinueLoop" && kind != "BranchEnd" && kind != "MoveFound")
             Link(before, "Далее", featured);
 
         switch (kind)
@@ -217,6 +223,8 @@ internal static class BlockExampleCatalog
                 Link(featured, "Далее", Say("Шаг демонстрации выполнен", "Showcase step completed", 3));
                 break;
             case "Repeat":
+            case "TryGroup":
+            case "ForEachItem":
             case "InputGroup":
             case "Parallel":
             {
@@ -231,12 +239,18 @@ internal static class BlockExampleCatalog
                     Link(second, "Далее", endB);
                     Link(featured, "Ветка B", second);
                 }
+                if (kind == "TryGroup")
+                {
+                    Link(featured, "Ошибка", Say("Ошибка", "Error", 4, 2));
+                    Link(featured, "Таймаут", Say("Таймаут", "Timeout", 4, 3));
+                }
                 Link(featured, "Далее", Say("Все ветки завершены", "All branches completed", 5));
                 break;
             }
+            case "RepeatUntil":
             case "WhileExpression":
             {
-                featured.Values["Expression"] = "=$counter<3";
+                featured.Values["Expression"] = kind == "RepeatUntil" ? "=$counter>=3" : "=$counter<3";
                 featured.Values["MaxIterations"] = "3";
                 var increment = Add("MathVariable", 3);
                 var count = Say("Проход ${counter}", "Iteration ${counter}", 4);
@@ -295,6 +309,8 @@ internal static class BlockExampleCatalog
             case "ExtractText":
                 Link(featured, "Далее", Say("Номер счёта: ${invoice_id}", "Invoice number: ${invoice_id}", 4));
                 break;
+            case "BreakLoop":
+            case "ContinueLoop":
             case "BranchEnd":
             {
                 var repeat = Add("Repeat", 1);
@@ -427,6 +443,9 @@ internal static class BlockExampleCatalog
             case "DefineVariable": Set("Value", "new value"); break;
             case "SetVariableByName": Set("Value", "changed"); break;
             case "ArraySet": Set("Value", "first item"); break;
+            case "WaitClock": ru += " Перед запуском задайте ближайшее время."; en += " Choose a time shortly ahead before running."; break;
+            case "WindowsAction": ru += " Пример увеличит громкость на один шаг."; en += " The example increases volume one step."; break;
+            case "CompareFiles": Set("Path", "Kliker.Blocks.dll"); Set("Destination", "Kliker.Blocks.dll"); break;
             case "ArrayAction": Set("Value", "new item"); break;
             case "Screenshot": Set("Path", "KlikerBlocks-help-screen.png"); break;
             case "BufferSave": Set("Path", "KlikerBlocks-help-buffer.png"); break;

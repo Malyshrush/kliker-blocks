@@ -95,6 +95,10 @@ internal sealed class MainForm : Form
     private bool _screenGraphActive;
     private bool _screenshotHotkeyRegistered;
     private bool _indicatorHotkeyRegistered;
+    private bool _closeAllNotesHotkeyRegistered;
+    private bool _closeAllNotesExtraHotkeyRegistered;
+    private bool _closeLastNoteHotkeyRegistered;
+    private bool _closeLastNoteExtraHotkeyRegistered;
     private bool _indicatorHiddenByHotkey;
     private AppSettings _settings = AppSettings.Load();
     private Guid? _pendingRegionNode;
@@ -110,7 +114,7 @@ internal sealed class MainForm : Form
     private int _runVersion;
 
     public MainForm(LanguageSession? session = null, bool uiPreview = false,
-        ScenarioLaunchRequest? launch = null)
+        ScenarioLaunchRequest? launch = null, string? openPath = null)
     {
         _launch = launch;
         _uiPreview = uiPreview;
@@ -164,7 +168,7 @@ internal sealed class MainForm : Form
         AddMenuItem(editorMenu, "Сбросить положение поля", (_, _) => _graph.ResetView());
         var captureMenu = new ToolStripMenuItem("Захват");
         AddMenuItem(captureMenu, "Сохранить точку", (_, _) => CapturePoint());
-        AddMenuItem(captureMenu, "Снимок области…", async (_, _) => await CaptureScreenAsync());
+        AddMenuItem(captureMenu, "Снимок области…", async (_, _) => await CaptureScreenAsync(fromMenu: true));
         AddMenuItem(captureMenu, UiLanguage.Code == "ru" ? "Сравнить снимки…" : "Compare screenshots…", (_, _) => ScreenshotComparison.Show(this));
         AddMenuItem(captureMenu, "Библиотека…", (_, _) => ShowLibrary());
         AddMenuItem(captureMenu, "Горячие клавиши…", (_, _) => ConfigureHotkeys());
@@ -437,6 +441,10 @@ internal sealed class MainForm : Form
         _editorHost = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.FromArgb(247, 249, 252) };
         editorBody.Controls.Add(_editorHost);
         _codeHost.Controls.Add(_graphCode);
+        EnableGraphDrop(_graph, false);
+        EnableGraphDrop(_editorHost, false);
+        EnableGraphDrop(_graphCode, true);
+        EnableGraphDrop(_codeHost, true);
         editorBody.Controls.Add(_codeHost);
         _graphCode.TextChanged += (_, _) =>
         {
@@ -502,7 +510,9 @@ internal sealed class MainForm : Form
         logPanel.Controls.Add(_log, 0, 1);
         if (!_uiPreview) InitializeTray();
         UiLanguage.ApplyTo(this);
-        if (!_uiPreview && _launch is null) Shown += (_, _) => BeginInvoke((Action)TryFirstShowcase);
+        if (openPath != null && _launch == null)
+            Shown += (_, _) => TryLoadProjectFromPath(openPath);
+        else if (!_uiPreview && _launch is null) Shown += (_, _) => BeginInvoke((Action)TryFirstShowcase);
         if (!_uiPreview && _launch is null) Shown += async (_, _) => await CheckForUpdates(false);
         if (_launch is not null) Shown += async (_, _) =>
         {
@@ -510,9 +520,9 @@ internal sealed class MainForm : Form
             if (IsDisposed) return;
             if (TryLoadProjectFromPath(_launch.ProjectPath)) await RunProject();
         };
-        if (session is null)
+        if (session is null && openPath == null)
             AppendLog("Проект готов. Блок «Следить за курсором» настроен на центр текущего монитора.");
-        else
+        else if (session is not null)
         {
             foreach (var line in session.LogLines) _log.AddEntry(line);
             _graph.Zoom = session.Zoom;
@@ -522,6 +532,7 @@ internal sealed class MainForm : Form
                 _graphCode.Text = session.CodeText;
         }
         _graphCheckpoint = SerializeGraphHistory();
+        if (session == null) _savedProject = JsonSerializer.Serialize(_project);
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -535,6 +546,7 @@ internal sealed class MainForm : Form
         _hotkeysRegistered = run || stop || recordStop;
         RegisterCustomHotkeys();
         RegisterScreenMenuHotkey();
+        RegisterNoteHotkeys();
         RegisterIndicatorHotkey();
         ApplyMouseMappings();
         _stopHotkeyFallback = new StopHotkeyFallback(() => UI(StopScenario), () => UI(StopRecordingHotkey));
@@ -556,6 +568,7 @@ internal sealed class MainForm : Form
         if (_hotkeysRegistered) NativeMouse.ReleaseHotKeys(Handle);
         if (_coordinateHotkeyRegistered) NativeMouse.ReleaseUserHotKey(Handle, 3);
         if (_screenMenuHotkeyRegistered) NativeMouse.ReleaseUserHotKey(Handle, 8);
+        ReleaseNoteHotkeys();
         if (_screenshotHotkeyRegistered) NativeMouse.ReleaseUserHotKey(Handle, 4);
         if (_indicatorHotkeyRegistered) NativeMouse.ReleaseUserHotKey(Handle, 6);
         _hotkeysRegistered = false;
@@ -589,6 +602,8 @@ internal sealed class MainForm : Form
             if (m.WParam.ToInt32() == 6) ToggleIndicatorVisibility();
             if (m.WParam.ToInt32() == 7) ToggleMouseMappings();
             if (m.WParam.ToInt32() == 8 && !_screenMenuBusy) _ = OpenScreenMenuAsync();
+            if (m.WParam.ToInt32() is 9 or 11) CloseAllNotesByHotkey();
+            if (m.WParam.ToInt32() is 10 or 12) CloseLastOpenedNoteByHotkey();
             return;
         }
         base.WndProc(ref m);
@@ -733,16 +748,16 @@ internal sealed class MainForm : Form
     internal static string CategoryFor(string kind) => kind switch
     {
         "Description" => "Оформление",
-        "Start" or "Stop" or "Log" or "LogFile" or "LogClear" or "LogShow" or "PlaySound" or "SpeakText" or "Beep" or "InputDialog" or "ChoiceDialog" or "RadioDialog" or "HintPopup" or "Wait" or "WaitEvent" or "ShowcaseStep" => "Основные",
+        "Start" or "Stop" or "Log" or "LogFile" or "LogClear" or "LogShow" or "PlaySound" or "SpeakText" or "Beep" or "InputDialog" or "ChoiceDialog" or "RadioDialog" or "HintPopup" or "Wait" or "WaitEvent" or "DateTools" or "WaitClock" or "TimerTools" or "WindowsInfo" or "WaitSystem" or "ShowcaseStep" => "Основные",
         "SetVariable" or "DefineVariable" or "UndefineVariable" or "SetVariableByName" or "MathVariable" or "ArraySet" or "ArrayAction" or "StringSplit" or "IfVariable" => "Переменные",
-        "Repeat" or "WhileExpression" or "SwitchValue" or "Parallel" or "BranchEnd" or "CallSub" or "SubStart" or "SubReturn" => "Циклы и ветки",
-        "IfExpression" or "IfNot" or "IfAnd" or "IfOr" or "IfOnly" or "IfPathExists" => "Условия «Если» и поиск",
+        "TryGroup" or "Repeat" or "ForEachItem" or "RepeatUntil" or "BreakLoop" or "ContinueLoop" or "RunGate" or "Chance" or "WhileExpression" or "SwitchValue" or "Parallel" or "BranchEnd" or "CallSub" or "SubStart" or "SubReturn" => "Циклы и ветки",
+        "IfExpression" or "IfProcess" or "IfClipboard" or "IfTime" or "IfNot" or "IfAnd" or "IfOr" or "IfOnly" or "IfPathExists" => "Условия «Если» и поиск",
         "IfMoved" or "IfPixel" or "WaitPixel" or "IfKeyDown" or "FindColor" or "FindImage" or "BufferFindColor" or "BufferFindImage" or "IfWindow" => "Условия «Если» и поиск",
         "WatchCursor" or "MoveCursor" or "MoveRelative" or "Click" or "MouseButton" or "Wheel" or "Key" or "KeyState" or "VirtualKey" or "TypeText" or "ClipboardSet" or "InputGroup" => "Мышь и клавиатура",
-        "CopyFile" or "MoveFile" or "CreateFolder" or "DownloadFile" or "ZipArchive" or "DeleteFile" or "HideFile" or "HideFolder" or
+        "ClipboardImage" or "CopyFile" or "PickPath" or "PathDetails" or "ScanFolder" or "CompareFiles" or "FileBatch" or "TextTransform" or "RegexAll" or "ListTools" or "JsonEdit" or "MoveFile" or "CreateFolder" or "DownloadFile" or "ZipArchive" or "DeleteFile" or "HideFile" or "HideFolder" or
         "CountTextChars" or "CountFileChars" or "EditFileLine" or "EditFileText" or "ClipboardGet" or "ExtractText" or "CreateFile" or "TextFile" or "TextFileArray" or "CsvTable" or "ExcelTable" or "PdfText" or "FileQueue" or "Checkpoint" or "IniFile" or "DirectoryList" or "HttpGet" or "HttpPost" or "TelegramSend" or "TelegramPersonal" or "TelegramBusiness" or "JsonValue" or
         "TranslateText" or "DetectLanguage" or "LanguagePair" or "TranslateArray" => "Данные и файлы",
-        "Screenshot" or "Note" or "ReadBarcode" or "OcrImage" or "WaitScreenText" or "BufferCapture" or "BufferPixel" or "BufferCount" or "BufferHash" or "BufferReplace" or "BufferScanColor" or "BufferScanImage" or "BufferSave" or "MoveFound" or "ActivateWindow" or "MoveWindow" or "WindowFind" or "WindowInfo" or "WindowAction" or "ElementAtPoint" or "ElementInfo" or "ElementSetText" or "UiWait" or "UiAction" or "MessageSend" or "MessageReceive" => "Экран и окна",
+        "WindowsAction" or "Screenshot" or "Note" or "ReadBarcode" or "OcrImage" or "WaitScreenText" or "BufferCapture" or "BufferPixel" or "BufferCount" or "BufferHash" or "BufferReplace" or "BufferScanColor" or "BufferScanImage" or "BufferSave" or "MoveFound" or "ActivateWindow" or "MoveWindow" or "WindowFind" or "WindowInfo" or "WindowAction" or "ElementAtPoint" or "ElementInfo" or "ElementSetText" or "UiWait" or "UiAction" or "MessageSend" or "MessageReceive" => "Экран и окна",
         _ => "Внешние программы"
     };
 
@@ -950,6 +965,66 @@ internal sealed class MainForm : Form
         catch (Exception error) { BeginInvoke(() => AppendLog(error.Message)); }
     }
 
+    private void ReleaseNoteHotkeys()
+    {
+        if (_closeAllNotesHotkeyRegistered) NativeMouse.ReleaseUserHotKey(Handle, 9);
+        if (_closeLastNoteHotkeyRegistered) NativeMouse.ReleaseUserHotKey(Handle, 10);
+        if (_closeAllNotesExtraHotkeyRegistered) NativeMouse.ReleaseUserHotKey(Handle, 11);
+        if (_closeLastNoteExtraHotkeyRegistered) NativeMouse.ReleaseUserHotKey(Handle, 12);
+        _closeAllNotesHotkeyRegistered = false;
+        _closeAllNotesExtraHotkeyRegistered = false;
+        _closeLastNoteHotkeyRegistered = false;
+        _closeLastNoteExtraHotkeyRegistered = false;
+    }
+
+    private bool RegisterNoteHotkeys()
+    {
+        ReleaseNoteHotkeys();
+        try
+        {
+            var allNotes = HotkeyParser.ParseAll(_settings.CloseAllNotesHotkey);
+            var lastNote = HotkeyParser.ParseAll(_settings.CloseLastNoteHotkey);
+            _closeAllNotesHotkeyRegistered = allNotes.Count > 0 &&
+                NativeMouse.RegisterUserHotKey(Handle, 9, allNotes[0].Modifiers, allNotes[0].Key);
+            _closeAllNotesExtraHotkeyRegistered = allNotes.Count > 1 &&
+                NativeMouse.RegisterUserHotKey(Handle, 11, allNotes[1].Modifiers, allNotes[1].Key);
+            _closeLastNoteHotkeyRegistered = lastNote.Count > 0 &&
+                NativeMouse.RegisterUserHotKey(Handle, 10, lastNote[0].Modifiers, lastNote[0].Key);
+            _closeLastNoteExtraHotkeyRegistered = lastNote.Count > 1 &&
+                NativeMouse.RegisterUserHotKey(Handle, 12, lastNote[1].Modifiers, lastNote[1].Key);
+            if (!_closeAllNotesHotkeyRegistered)
+                BeginInvoke(() => AppendLog(UiLanguage.Code == "ru"
+                    ? "Горячая клавиша закрытия всех заметок занята. Измените её в «Инструменты → Захват → Горячие клавиши…»."
+                    : "The close-all-notes hotkey is in use. Change it in Tools → Capture → Hotkeys…"));
+            if (!_closeLastNoteHotkeyRegistered)
+                BeginInvoke(() => AppendLog(UiLanguage.Code == "ru"
+                    ? "Горячая клавиша закрытия последней заметки занята. Измените её в «Инструменты → Захват → Горячие клавиши…»."
+                    : "The close-last-note hotkey is in use. Change it in Tools → Capture → Hotkeys…"));
+            return _closeAllNotesHotkeyRegistered && _closeLastNoteHotkeyRegistered;
+        }
+        catch (Exception error)
+        {
+            BeginInvoke(() => AppendLog("Ошибка горячих клавиш заметок: " + error.Message));
+            return false;
+        }
+    }
+
+    private void CloseAllNotesByHotkey()
+    {
+        var closed = ScreenNoteManager.CloseAllNotes();
+        AppendLog(UiLanguage.Code == "ru"
+            ? (closed > 0 ? $"Горячая клавиша: закрыто заметок: {closed}." : "Открытых заметок нет.")
+            : (closed > 0 ? $"Hotkey: notes closed: {closed}." : "No open notes."));
+    }
+
+    private void CloseLastOpenedNoteByHotkey()
+    {
+        var closed = ScreenNoteManager.CloseLastOpenedNote();
+        AppendLog(UiLanguage.Code == "ru"
+            ? (closed ? "Горячая клавиша: последняя заметка закрыта." : "Открытых заметок нет.")
+            : (closed ? "Hotkey: the last opened note was closed." : "No open notes."));
+    }
+
     private async Task OpenScreenMenuAsync()
     {
         _screenMenuBusy = true;
@@ -1005,12 +1080,14 @@ internal sealed class MainForm : Form
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         if (_coordinateHotkeyRegistered) NativeMouse.ReleaseUserHotKey(Handle, 3);
         if (_screenshotHotkeyRegistered) NativeMouse.ReleaseUserHotKey(Handle, 4);
+        ReleaseNoteHotkeys();
         _coordinateHotkeyRegistered = false;
         _screenshotHotkeyRegistered = false;
         var previous = _settings;
         _settings = dialog.Settings;
         RegisterCustomHotkeys();
-        if (!_coordinateHotkeyRegistered || !_screenshotHotkeyRegistered)
+        var noteHotkeysRegistered = RegisterNoteHotkeys();
+        if (!_coordinateHotkeyRegistered || !_screenshotHotkeyRegistered || !noteHotkeysRegistered)
         {
             if (_coordinateHotkeyRegistered) NativeMouse.ReleaseUserHotKey(Handle, 3);
             if (_screenshotHotkeyRegistered) NativeMouse.ReleaseUserHotKey(Handle, 4);
@@ -1018,6 +1095,7 @@ internal sealed class MainForm : Form
             _screenshotHotkeyRegistered = false;
             _settings = previous;
             RegisterCustomHotkeys();
+            RegisterNoteHotkeys();
             MessageBox.Show(this, "Выбранная клавиша занята или не поддерживается. Прежние настройки восстановлены.", "Горячие клавиши");
             return;
         }
@@ -1168,21 +1246,26 @@ internal sealed class MainForm : Form
         _graph.Invalidate();
     }
 
-    private async Task CaptureScreenAsync()
+    internal Func<Rectangle, Bitmap>? PreviewDesktopCapture;
+
+    private async Task CaptureScreenAsync(bool fromMenu = false)
     {
         if (_captureActive) return;
         if (_cancel != null) { AppendLog("Для ручного снимка сначала остановите сценарий; блок «Снимок экрана» доступен внутри сценария."); return; }
         _captureActive = true;
         try
         {
-            Hide();
-            await Task.Delay(150);
+            // The hotkey must freeze the current desktop, including our own windows.
+            // Only a menu click needs time for the dropdown to close.
+            if (fromMenu) await Task.Delay(150);
+            if (IsDisposed || Disposing) return;
             var desktop = SystemInformation.VirtualScreen;
             if ((long)desktop.Width * desktop.Height > 30_000_000)
                 throw new InvalidOperationException(UiLanguage.Code == "ru"
                     ? "Виртуальный рабочий стол слишком велик для редактора снимков (максимум 30 млн пикселей)."
                     : "The virtual desktop is too large for the screenshot editor (30 million pixels maximum).");
-            using var background = ScreenTools.Capture(desktop);
+            using var background = _uiPreview && PreviewDesktopCapture != null
+                ? PreviewDesktopCapture(desktop) : ScreenTools.Capture(desktop);
             using var overlay = new CaptureOverlay(background: background);
             if (overlay.ShowDialog() != DialogResult.OK) return;
             using var editor = new ScreenshotEditorForm(background, desktop, overlay.SelectedArea, overlay.Shape);
@@ -1191,7 +1274,6 @@ internal sealed class MainForm : Form
             using var image = editor.RenderImage();
             if (result == DialogResult.Retry)
             {
-                Show();
                 ScreenNoteManager.Show(ScreenNoteForm.FromScreenshot(image), "");
                 return;
             }
@@ -1203,7 +1285,6 @@ internal sealed class MainForm : Form
         catch (Exception error) { MessageBox.Show(error.Message, UiLanguage.Code == "ru" ? "Ошибка снимка" : "Screenshot error"); }
         finally
         {
-            if (!Visible) { Show(); Activate(); }
             _captureActive = false;
         }
     }
@@ -2454,10 +2535,13 @@ internal sealed class MainForm : Form
         var screenshotWasRegistered = _screenshotHotkeyRegistered;
         var indicatorWasRegistered = _indicatorHotkeyRegistered;
         var screenMenuWasRegistered = _screenMenuHotkeyRegistered;
+        var noteHotkeysWereRegistered = _closeAllNotesHotkeyRegistered || _closeLastNoteHotkeyRegistered ||
+            _closeAllNotesExtraHotkeyRegistered || _closeLastNoteExtraHotkeyRegistered;
         if (pointWasRegistered) NativeMouse.ReleaseUserHotKey(Handle, 3);
         if (screenshotWasRegistered) NativeMouse.ReleaseUserHotKey(Handle, 4);
         if (indicatorWasRegistered) NativeMouse.ReleaseUserHotKey(Handle, 6);
         if (screenMenuWasRegistered) NativeMouse.ReleaseUserHotKey(Handle, 8);
+        if (noteHotkeysWereRegistered) ReleaseNoteHotkeys();
         _coordinateHotkeyRegistered = false;
         _screenshotHotkeyRegistered = false;
         _indicatorHotkeyRegistered = false;
@@ -2469,6 +2553,7 @@ internal sealed class MainForm : Form
         }
         finally
         {
+            var noteHotkeysRestored = true;
             if (pointWasRegistered)
             {
                 var key = HotkeyParser.Parse(_settings.CoordinateHotkey);
@@ -2485,10 +2570,12 @@ internal sealed class MainForm : Form
                 _indicatorHotkeyRegistered = NativeMouse.RegisterUserHotKey(Handle, 6, key.Modifiers, key.Key);
             }
             if (screenMenuWasRegistered) RegisterScreenMenuHotkey();
+            if (noteHotkeysWereRegistered) noteHotkeysRestored = RegisterNoteHotkeys();
             if ((pointWasRegistered && !_coordinateHotkeyRegistered) ||
                 (screenshotWasRegistered && !_screenshotHotkeyRegistered) ||
                 (indicatorWasRegistered && !_indicatorHotkeyRegistered) ||
-                (screenMenuWasRegistered && !_screenMenuHotkeyRegistered))
+                (screenMenuWasRegistered && !_screenMenuHotkeyRegistered) ||
+                !noteHotkeysRestored)
                 AppendLog("Не удалось восстановить часть горячих клавиш после назначения. Проверьте их в настройках.");
         }
     }
@@ -2945,6 +3032,7 @@ internal sealed class MainForm : Form
         RegisterIndicatorHotkey();
         _showIndicatorItem.Checked = _project.ShowIndicator;
         _file = null;
+        _savedProject = JsonSerializer.Serialize(_project);
         _graph.Project = _project;
         _graph.ResetView();
         _graph.Select(null);
@@ -3000,27 +3088,85 @@ internal sealed class MainForm : Form
         TryLoadProjectFromPath(dialog.FileName);
     }
 
-    private bool TryLoadProjectFromPath(string path)
+    private string? _savedProject;
+    private bool CanDropGraph => _cancel == null && _recorder == null && _showcaseWindow?.IsRunning != true;
+
+    private static string? DroppedPath(DragEventArgs e)
+    {
+        if ((e.AllowedEffect & DragDropEffects.Copy) == 0 ||
+            e.Data?.GetData(DataFormats.FileDrop) is not string[] { Length: 1 } files) return null;
+        return Path.GetExtension(files[0]).ToLowerInvariant() is ".klb" or ".json" or ".txt" ? files[0] : null;
+    }
+
+    private void EnableGraphDrop(Control target, bool asCode)
+    {
+        target.AllowDrop = true;
+        target.DragEnter += (_, e) => e.Effect = CanDropGraph && DroppedPath(e) != null
+            ? DragDropEffects.Copy : DragDropEffects.None;
+        target.DragDrop += (_, e) =>
+        {
+            e.Effect = DragDropEffects.None;
+            if (!CanDropGraph || DroppedPath(e) is not string path) return;
+            if (TryLoadProjectFromPath(path, dropped: true, asCode: asCode)) e.Effect = DragDropEffects.Copy;
+        };
+    }
+
+    private bool ConfirmGraphDrop(bool asCode)
+    {
+        if (!_codeDirty && _savedProject == JsonSerializer.Serialize(_project)) return true;
+        var answer = MessageBox.Show(this, asCode
+            ? AiGraphText.Local("Сохранить текущий проект перед заменой кода? Новый код появится в редакторе для проверки.",
+                "Save the current project before replacing the code? The new code will appear in the editor for review.")
+            : AiGraphText.Local("Сохранить изменения перед открытием другого графа?", "Save changes before opening another graph?"),
+            AppTitle, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button3);
+        return answer == DialogResult.No || (answer == DialogResult.Yes && TrySaveProject());
+    }
+
+    private bool TryLoadProjectFromPath(string path, bool dropped = false, bool asCode = false)
     {
         try
         {
-            var project = ProjectCompatibility.Read(path);
+            path = Path.GetFullPath(path);
+            bool textFile = Path.GetExtension(path).Equals(".txt", StringComparison.OrdinalIgnoreCase);
+            var project = textFile
+                ? new ProjectModel { Nodes = GraphCodeCodec.Parse(File.ReadAllText(path)), ScriptName = Path.GetFileNameWithoutExtension(path) }
+                : ProjectCompatibility.Read(path);
+            if (project.Nodes.Count == 0 && (textFile || dropped))
+                throw new InvalidDataException(AiGraphText.Local("В файле нет блоков.", "The file contains no blocks."));
+            var code = asCode ? GraphCodeCodec.Serialize(project) : null;
+            if (asCode && code!.Length > _graphCode.MaxLength)
+                throw new InvalidDataException(AiGraphText.Local("Код слишком велик для редактора.", "Code exceeds the editor size limit."));
+            if (dropped && (!ConfirmGraphDrop(asCode) || !CanDropGraph)) return false;
+            if (asCode)
+            {
+                _graphCode.SelectAll();
+                _graphCode.SelectedText = code!;
+                _graphCode.Select(0, 0);
+                _graphCode.ScrollToCaret();
+                _graphCode.Focus();
+                return true;
+            }
             _project = project;
             ResetGraphHistory();
             _project.VariableNamesAsciiOnly = true;
-            ApplyMouseMappings();
+            if (!_uiPreview)
+            {
+                ApplyMouseMappings();
+                if (_indicatorHotkeyRegistered) NativeMouse.ReleaseUserHotKey(Handle, 6);
+                _indicatorHotkeyRegistered = false;
+                RegisterIndicatorHotkey();
+            }
             RefreshRunModeMenu();
-            if (_indicatorHotkeyRegistered) NativeMouse.ReleaseUserHotKey(Handle, 6);
-            _indicatorHotkeyRegistered = false;
-            RegisterIndicatorHotkey();
             _showIndicatorItem.Checked = _project.ShowIndicator;
-            _file = path;
+            _file = textFile ? null : path;
             _graph.Project = _project;
             _graph.ResetView();
             ExpandCanvas();
             _graph.Select(null);
             UpdateWindowTitle();
             if (_codeViewActive) LoadGraphCode();
+            _savedProject = textFile ? null : JsonSerializer.Serialize(_project);
+            AppendLog(AiGraphText.Local("Открыт граф", "Graph opened") + $" · {Path.GetFileName(path)} · {_project.Nodes.Count}");
             return true;
         }
         catch (Exception ex) { MessageBox.Show(this, ex.Message, UiLanguage.T("Не удалось открыть проект")); return false; }
@@ -3042,6 +3188,7 @@ internal sealed class MainForm : Form
         {
             File.WriteAllText(dialog.FileName, JsonSerializer.Serialize(_project, new JsonSerializerOptions { WriteIndented = true }));
             _file = dialog.FileName;
+            _savedProject = JsonSerializer.Serialize(_project);
             UpdateWindowTitle();
             AppendLog("Проект сохранён: " + _file);
             return true;

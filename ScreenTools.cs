@@ -23,6 +23,9 @@ internal static class ScreenTools
         Math.Abs(actual.G - expected.G) <= tolerance &&
         Math.Abs(actual.B - expected.B) <= tolerance;
 
+    // BitBlt copies BGRX. The reserved byte is not desktop transparency.
+    internal static Bitmap DesktopSurface(Size size) => new(size.Width, size.Height, PixelFormat.Format32bppRgb);
+
     public static Bitmap Capture(Rectangle area)
     {
         var screen = SystemInformation.VirtualScreen;
@@ -30,7 +33,7 @@ internal static class ScreenTools
             throw new ArgumentException($"Область {area} должна целиком находиться на рабочем столе {screen}.");
         if ((long)area.Width * area.Height > 30_000_000)
             throw new ArgumentException("Область снимка слишком велика (максимум 30 млн пикселей).");
-        var bitmap = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppArgb);
+        var bitmap = DesktopSurface(area.Size);
         try
         {
             using var graphics = Graphics.FromImage(bitmap);

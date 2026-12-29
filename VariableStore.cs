@@ -5,6 +5,7 @@ namespace KlikerBlocks;
 
 internal sealed class VariableStore
 {
+    internal string? ProjectFolder { get; set; }
     private static readonly Regex NamePattern = new(@"^[\p{L}_][\p{L}\p{Nd}_]*$", RegexOptions.Compiled);
     private static readonly Regex ReferencePattern = new(@"\$\{([\p{L}_][\p{L}\p{Nd}_]*)\}", RegexOptions.Compiled);
     private readonly bool _asciiOnly;
@@ -64,6 +65,7 @@ internal sealed class VariableStore
         lock (_gate)
             return _values.TryGetValue(name, out var value) ? value
                 : _undefined.Contains(name) ? "0"
+                : ProjectFolder != null && name.Equals("project_folder", StringComparison.OrdinalIgnoreCase) ? ProjectFolder
                 : throw new InvalidOperationException($"Переменная «{name}» ещё не задана.");
     }
 
@@ -83,6 +85,16 @@ internal sealed class VariableStore
             if (!_arrays.TryGetValue(name, out var values)) _arrays[name] = values = [];
             values[index] = value;
             Record($"{name}[{index}]", value);
+        }
+    }
+
+    internal string[] SnapshotList(string name)
+    {
+        lock (_gate)
+        {
+            int count = ArraySize(name);
+            if (count > 10000) throw new InvalidOperationException("Максимум 10000 элементов.");
+            return Enumerable.Range(0, count).Select(i => _arrays[name].GetValueOrDefault(i, "0")).ToArray();
         }
     }
 

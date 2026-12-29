@@ -1,5 +1,5 @@
-#define AppVersion "1.3.7"
-#define AppVersionCompact "137"
+#define AppVersion "1.3.8"
+#define AppVersionCompact "138"
 #define AppName "Kliker Blocks"
 #ifndef CandidateSuffix
   #define CandidateSuffix ""
@@ -95,6 +95,10 @@ Name: "{userdesktop}\Kliker Blocks"; Filename: "{app}\Kliker.Blocks.exe"; Tasks:
 
 [Registry]
 #if SmokeTest != "1"
+Root: HKCU; Subkey: "Software\Classes\.klb\OpenWithProgids"; ValueType: string; ValueName: "KlikerBlocks.Project"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\KlikerBlocks.Project"; ValueType: string; ValueData: "Kliker Blocks Project"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\KlikerBlocks.Project\DefaultIcon"; ValueType: string; ValueData: "{app}\Kliker.Blocks.exe,0"
+Root: HKCU; Subkey: "Software\Classes\KlikerBlocks.Project\shell\open\command"; ValueType: string; ValueData: """{app}\Kliker.Blocks.exe"" ""%1"""
 Root: HKCU; Subkey: "Software\Classes\.klnote\OpenWithProgids"; ValueType: string; ValueName: "KlikerBlocks.Note"; ValueData: ""; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Classes\KlikerBlocks.Note"; ValueType: string; ValueData: "Kliker Blocks Note"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\KlikerBlocks.Note\DefaultIcon"; ValueType: string; ValueData: "{app}\Kliker.Blocks.exe,0"

@@ -117,8 +117,28 @@ internal sealed class ScreenTextMenuForm : Form
         var languageRow = new FlowLayoutPanel { Width = 480, Height = 34, WrapContents = false };
         languageRow.Controls.Add(new Label { Text = L("Языки OCR (например eng+rus)", "OCR languages (e.g. eng+rus)"), AutoSize = true, Margin = new Padding(3, 7, 3, 0) });
         languageRow.Controls.Add(_ocrLanguages); layout.Controls.Add(languageRow);
-        var note = new Button { Text = L("Создать заметку", "Create note"), AutoSize = true }; layout.Controls.Add(note);
-        note.Click += (_, _) => { try { ScreenNoteManager.Show(new ScreenNoteForm(_text, _imagePath, _folder), ""); } catch (Exception error) { MessageBox.Show(error.Message); } };
+        var notesRow = new FlowLayoutPanel { Width = 500, Height = 38, WrapContents = false };
+        var note = new Button { Text = L("Создать заметку", "Create note"), AutoSize = true };
+        var skyNote = new Button { Text = L("Создать SkyNotes", "Create SkyNotes"), AutoSize = true };
+        notesRow.Controls.AddRange([note, skyNote]); layout.Controls.Add(notesRow);
+        void CreateNote(bool sky)
+        {
+            try
+            {
+                var form = new ScreenNoteForm(_text, _imagePath, _folder);
+                if (sky)
+                {
+                    form.ApplyAppearance(windowOpacity: 100, backgroundOpacity: 0, borderOpacity: 45,
+                        borderWidth: 1, layerMode: NoteRenderer.FrontLayer, clickThrough: "Да",
+                        edgeTransparency: 100);
+                }
+                ScreenNoteManager.Show(form, "");
+                if (sky) form.EnterOverlay();
+            }
+            catch (Exception error) { MessageBox.Show(error.Message); }
+        }
+        note.Click += (_, _) => CreateNote(false);
+        skyNote.Click += (_, _) => CreateNote(true);
         var graphChoice = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 460 };
         foreach (var graph in graphs) graphChoice.Items.Add(graph);
         if (graphChoice.Items.Count > 0) graphChoice.SelectedIndex = 0;

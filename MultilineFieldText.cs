@@ -9,6 +9,7 @@ internal static class MultilineFieldText
         (kind is "EditFileLine" or "EditFileText") && key is "Find" or "Replace" ||
         kind == "RadioDialog" && key == "Options" ||
         kind == "TelegramSend" && key == "WidgetHtml" ||
+        kind == "Note" && key == "Text" ||
         (kind is "HttpGet" or "HttpPost") && key == "Headers" ||
         kind == "RunScenario" && (key is "Inputs" or "Outputs");
 

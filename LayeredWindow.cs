@@ -75,7 +75,7 @@ internal static class LayeredWindow
         ref NativePoint destination, ref NativeSize size, IntPtr sourceDC, ref NativePoint source,
         int colorKey, ref BlendFunction blend, int flags);
 
-    public static void Update(IntPtr window, Point location, Bitmap bitmap)
+    public static void Update(IntPtr window, Point location, Bitmap bitmap, int opacityPercent = 100)
     {
         var screenDC = GetDC(IntPtr.Zero);
         if (screenDC == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -112,7 +112,8 @@ internal static class LayeredWindow
             var source = new NativePoint(0, 0);
             var size = new NativeSize(bitmap.Width, bitmap.Height);
             var blend = new BlendFunction { BlendOp = 0, BlendFlags = 0,
-                SourceConstantAlpha = 255, AlphaFormat = 1 };
+                SourceConstantAlpha = (byte)Math.Clamp((int)Math.Round(Math.Clamp(opacityPercent, 0, 100) * 255 / 100d), 0, 255),
+                AlphaFormat = 1 };
             if (!UpdateLayeredWindow(window, screenDC, ref destination, ref size, memoryDC,
                     ref source, 0, ref blend, UlwAlpha))
                 throw new Win32Exception(Marshal.GetLastWin32Error());

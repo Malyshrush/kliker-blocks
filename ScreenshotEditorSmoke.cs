@@ -5,11 +5,139 @@ namespace KlikerBlocks;
 
 internal static class ScreenshotEditorSmoke
 {
+    // Interactive desktop only. Use the real WM_HOTKEY path, without registering global keys.
+    internal static void RunWindowCapture()
+    {
+        using var main = new MainForm(uiPreview: true);
+        var color = Color.FromArgb(43, 169, 97);
+        var patch = new Panel { BackColor = color, Bounds = new Rectangle(180, 180, 100, 100) };
+        // Isolate the capture path from the graph layout and its paint timers.
+        foreach (Control control in main.Controls) control.Visible = false;
+        main.StartPosition = FormStartPosition.Manual;
+        main.Location = new Point(20, 20);
+        main.Controls.Add(patch);
+        patch.BringToFront();
+        main.Show();
+        main.Activate();
+        main.Refresh();
+        Application.DoEvents();
+        var center = patch.PointToScreen(new Point(patch.Width / 2, patch.Height / 2));
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        bool hidden = false;
+        main.VisibleChanged += (_, _) => hidden |= !main.Visible;
+        void Hotkey()
+        {
+            var message = Message.Create(main.Handle, 0x0312, (IntPtr)4, IntPtr.Zero);
+            typeof(MainForm).GetMethod("WndProc", flags)!.Invoke(main, [message]);
+        }
+        using var timer = new System.Windows.Forms.Timer { Interval = 80 };
+        bool selected = false, verified = false, cancelOnly = false, cancelled = false;
+        Exception? failure = null;
+        timer.Tick += (_, _) =>
+        {
+            var dialog = Application.OpenForms.Cast<Form>()
+                .FirstOrDefault(f => f.Visible && f is CaptureOverlay or ScreenshotEditorForm);
+            try
+            {
+                if (dialog is CaptureOverlay overlay)
+                {
+                    if (cancelOnly) { cancelled = true; overlay.DialogResult = DialogResult.Cancel; return; }
+                    if (!main.Visible || hidden) throw new Exception("Main window hidden during selection.");
+                    var pt = overlay.PointToClient(center);
+                    void Mouse(string method, int d) => typeof(CaptureOverlay).GetMethod(method, flags)!
+                        .Invoke(overlay, [new MouseEventArgs(MouseButtons.Left, 1, pt.X + d, pt.Y + d, 0)]);
+                    Mouse("OnMouseDown", -30);
+                    Mouse("OnMouseUp", 30);
+                    selected = true;
+                }
+                else if (dialog is ScreenshotEditorForm editor)
+                {
+                    using var image = editor.RenderImage();
+                    using var memory = new MemoryStream();
+                    image.Save(memory, ImageFormat.Png);
+                    memory.Position = 0;
+                    using var png = new Bitmap(memory);
+                    if (!main.Visible || hidden || png.GetPixel(30, 30).ToArgb() != color.ToArgb())
+                        throw new Exception("The editor PNG lost the main window marker.");
+                    verified = true;
+                    editor.DialogResult = DialogResult.Cancel;
+                }
+            }
+            catch (Exception error)
+            {
+                failure = error;
+                if (dialog != null) dialog.DialogResult = DialogResult.Cancel;
+            }
+        };
+        Thread.Sleep(400);
+        try
+        {
+            if (ScreenTools.Pixel(center).ToArgb() != color.ToArgb())
+                throw new Exception("The desktop did not show the test marker before capture.");
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 6)
+        {
+            Console.WriteLine("No desktop DC. Rendering the visible test window in memory.");
+            main.PreviewDesktopCapture = bounds =>
+            {
+                var frame = ScreenTools.DesktopSurface(bounds.Size);
+                if (main.Visible && patch.Visible)
+                {
+                    using var g = Graphics.FromImage(frame);
+                    using var marker = new SolidBrush(patch.BackColor);
+                    var area = patch.RectangleToScreen(patch.ClientRectangle);
+                    area.Offset(-bounds.X, -bounds.Y);
+                    g.FillRectangle(marker, area);
+                }
+                return frame;
+            };
+        }
+        timer.Start();
+        Hotkey();
+        if (failure != null) throw failure;
+        if (!selected || !verified || hidden || !main.Visible) throw new Exception("Visible capture failed.");
+        main.Hide();
+        cancelOnly = true;
+        Hotkey();
+        timer.Stop();
+        if (!cancelled || main.Visible) throw new Exception("Capture changed hidden window state.");
+        Console.WriteLine("Window capture, PNG and hidden-window cancellation passed.");
+    }
+
     internal static void Run()
     {
         static void Check(bool value, string message)
         {
             if (!value) throw new InvalidOperationException("Screenshot editor test failed: " + message);
+        }
+        using (var dark = ScreenTools.DesktopSurface(new Size(400, 300)))
+        {
+            var rect = new Rectangle(Point.Empty, dark.Size);
+            var bits = dark.LockBits(rect, ImageLockMode.WriteOnly, dark.PixelFormat);
+            try
+            {
+                for (int y = 0; y < dark.Height; y++)
+                    for (int x = 0; x < dark.Width; x++)
+                        System.Runtime.InteropServices.Marshal.WriteInt32(bits.Scan0, y * bits.Stride + x * 4,
+                            ((x + y) % 256 << 24) | 0x090b10);
+            }
+            finally { dark.UnlockBits(bits); }
+            using var form = new ScreenshotEditorForm(dark, rect, rect, "Прямоугольник");
+            using var view = new Bitmap(rect.Width, rect.Height);
+            using (var g = Graphics.FromImage(view))
+            {
+                g.Clear(Color.White);
+                typeof(ScreenshotEditorForm).GetMethod("OnPaint", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(form, [new PaintEventArgs(g, rect)]);
+            }
+            using var frame = form.RenderImage();
+            using var stream = new MemoryStream();
+            frame.Save(stream, ImageFormat.Png);
+            stream.Position = 0;
+            using var png = new Bitmap(stream);
+            for (int x = 60; x < 316; x++)
+                Check(view.GetPixel(x, 150).ToArgb() == unchecked((int)0xff090b10) &&
+                    png.GetPixel(x, 150).ToArgb() == view.GetPixel(x, 150).ToArgb(), "desktop BGRX preview and PNG");
         }
         Size[] sizes = [new(120, 80), new(160, 100), new(120, 80), new(120, 140)];
         var origin = new Point(220, 170);

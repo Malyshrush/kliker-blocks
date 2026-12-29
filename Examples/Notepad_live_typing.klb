@@ -1,0 +1,619 @@
+{
+  "Version": 1,
+  "ScriptName": "Давай играть вместе — живая печать",
+  "RunMode": "Один проход",
+  "CycleDelayMs": 30,
+  "Nodes": [
+    {
+      "Id": "5a0e6737-83cf-4704-a41d-d25005babdf1",
+      "Kind": "Start",
+      "X": 40,
+      "Y": 80,
+      "Values": {},
+      "Links": {
+        "Далее": "3bb40810-42db-4cb1-939d-e7432a3d36d7"
+      }
+    },
+    {
+      "Id": "3bb40810-42db-4cb1-939d-e7432a3d36d7",
+      "Kind": "DateTools",
+      "X": 380,
+      "Y": 80,
+      "Values": {
+        "Action": "Форматировать",
+        "Time": "",
+        "Amount": "1",
+        "Format": "yyyyMMdd_HHmmss_fff",
+        "Result": "stamp"
+      },
+      "Links": {
+        "Далее": "441e531d-00f4-47b7-9792-a35aab3876cb"
+      }
+    },
+    {
+      "Kind": "IfPathExists",
+      "Values": {
+        "Kind": "Файл или папка",
+        "Path": "Dialog-${stamp}.txt"
+      },
+      "Id": "441e531d-00f4-47b7-9792-a35aab3876cb",
+      "Links": {
+        "Да": "7625c7c2-ea72-401d-b7a3-fec142dbfc09",
+        "Нет": "5fba96ea-d21e-4b45-a41a-03ca23652aa6"
+      },
+      "X": 720,
+      "Y": 80
+    },
+    {
+      "Id": "5fba96ea-d21e-4b45-a41a-03ca23652aa6",
+      "Kind": "CreateFile",
+      "X": 1060,
+      "Y": 80,
+      "Values": {
+        "Path": "Dialog-${stamp}.txt",
+        "Content": "",
+        "Result": "created_file"
+      },
+      "Links": {
+        "Далее": "be3d105e-02e5-4b9c-bd13-dbffde1e0870"
+      }
+    },
+    {
+      "Id": "be3d105e-02e5-4b9c-bd13-dbffde1e0870",
+      "Kind": "RunFile",
+      "X": 1400,
+      "Y": 80,
+      "Values": {
+        "Path": "C:\\Windows\\System32\\notepad.exe",
+        "Arguments": "\"${created_file}\"",
+        "WaitForExit": "Нет",
+        "TimeoutMs": "0"
+      },
+      "Links": {
+        "Далее": "5934725a-4f2e-42fc-8d6f-ab726e6be8a6"
+      }
+    },
+    {
+      "Id": "5934725a-4f2e-42fc-8d6f-ab726e6be8a6",
+      "Kind": "WaitEvent",
+      "X": 1740,
+      "Y": 80,
+      "Values": {
+        "EventType": "Окно появилось",
+        "WindowTitle": "Dialog-${stamp}",
+        "TimeoutMs": "15000",
+        "Path": "watch.txt"
+      },
+      "Links": {
+        "Событие": "663eae92-11b5-41b1-802a-0a9518ebc155",
+        "Таймаут": "3fdda4b5-067c-46d8-a0be-3ab445287c49"
+      }
+    },
+    {
+      "Kind": "ActivateWindow",
+      "Values": {
+        "Title": "Dialog-${stamp}"
+      },
+      "Id": "663eae92-11b5-41b1-802a-0a9518ebc155",
+      "Links": {
+        "Далее": "3676a925-7d2e-44ba-904a-d3fb7b526397"
+      },
+      "X": 1740,
+      "Y": 440
+    },
+    {
+      "Kind": "TypeText",
+      "Values": {
+        "Text": "Давай играть вместе",
+        "CharacterDelayMs": "50",
+        "TargetTitle": "Dialog-${stamp}"
+      },
+      "Id": "3676a925-7d2e-44ba-904a-d3fb7b526397",
+      "Links": {
+        "Далее": "55a5c154-3dc2-4043-abf3-8fa9f68fe938"
+      },
+      "X": 1400,
+      "Y": 440
+    },
+    {
+      "Kind": "Key",
+      "Values": {
+        "Key": "ENTER"
+      },
+      "Id": "55a5c154-3dc2-4043-abf3-8fa9f68fe938",
+      "Links": {
+        "Далее": "009e4521-70cc-4979-abb6-0f026f4809c9"
+      },
+      "X": 1060,
+      "Y": 440
+    },
+    {
+      "Kind": "Wait",
+      "Values": {
+        "Milliseconds": "650"
+      },
+      "Id": "009e4521-70cc-4979-abb6-0f026f4809c9",
+      "Links": {
+        "Далее": "07ff35fa-3ee6-49cf-84b1-abb1dc251d4e"
+      },
+      "X": 720,
+      "Y": 440
+    },
+    {
+      "Kind": "TypeText",
+      "Values": {
+        "Text": "Игрок 1: Давай играть вместе! Ты за кого?",
+        "CharacterDelayMs": "50",
+        "TargetTitle": "Dialog-${stamp}"
+      },
+      "Id": "07ff35fa-3ee6-49cf-84b1-abb1dc251d4e",
+      "Links": {
+        "Далее": "47b8679b-c5f2-4628-b9d8-d929aabe5f0c"
+      },
+      "X": 380,
+      "Y": 440
+    },
+    {
+      "Kind": "Key",
+      "Values": {
+        "Key": "ENTER"
+      },
+      "Id": "47b8679b-c5f2-4628-b9d8-d929aabe5f0c",
+      "Links": {
+        "Далее": "6e84290a-f801-4620-a03c-571b8bb9bea0"
+      },
+      "X": 40,
+      "Y": 440
+    },
+    {
+      "Kind": "Wait",
+      "Values": {
+        "Milliseconds": "650"
+      },
+      "Id": "6e84290a-f801-4620-a03c-571b8bb9bea0",
+      "Links": {
+        "Далее": "2db9e152-e14d-42bb-b34f-1684b607f288"
+      },
+      "X": 40,
+      "Y": 800
+    },
+    {
+      "Kind": "TypeText",
+      "Values": {
+        "Text": "Игрок 2: За мага. А ты?",
+        "CharacterDelayMs": "50",
+        "TargetTitle": "Dialog-${stamp}"
+      },
+      "Id": "2db9e152-e14d-42bb-b34f-1684b607f288",
+      "Links": {
+        "Далее": "6e4b9af4-406d-42a6-9107-d2dfddd2ea93"
+      },
+      "X": 380,
+      "Y": 800
+    },
+    {
+      "Kind": "Key",
+      "Values": {
+        "Key": "ENTER"
+      },
+      "Id": "6e4b9af4-406d-42a6-9107-d2dfddd2ea93",
+      "Links": {
+        "Далее": "06585acf-00cf-45e9-8737-3294f4bf363e"
+      },
+      "X": 720,
+      "Y": 800
+    },
+    {
+      "Kind": "Wait",
+      "Values": {
+        "Milliseconds": "650"
+      },
+      "Id": "06585acf-00cf-45e9-8737-3294f4bf363e",
+      "Links": {
+        "Далее": "6b252292-90cf-43e5-a5eb-6d223459cac5"
+      },
+      "X": 1060,
+      "Y": 800
+    },
+    {
+      "Kind": "TypeText",
+      "Values": {
+        "Text": "Игрок 1: Я воин. Видишь мост впереди?",
+        "CharacterDelayMs": "50",
+        "TargetTitle": "Dialog-${stamp}"
+      },
+      "Id": "6b252292-90cf-43e5-a5eb-6d223459cac5",
+      "Links": {
+        "Далее": "5d44baee-384b-4dba-8bb4-8f5861e54a8b"
+      },
+      "X": 1400,
+      "Y": 800
+    },
+    {
+      "Kind": "Key",
+      "Values": {
+        "Key": "ENTER"
+      },
+      "Id": "5d44baee-384b-4dba-8bb4-8f5861e54a8b",
+      "Links": {
+        "Далее": "84136618-8363-4659-a731-2dca8b7f6189"
+      },
+      "X": 1740,
+      "Y": 800
+    },
+    {
+      "Kind": "Wait",
+      "Values": {
+        "Milliseconds": "650"
+      },
+      "Id": "84136618-8363-4659-a731-2dca8b7f6189",
+      "Links": {
+        "Далее": "8faae618-9d90-4b2a-8b30-bed7f4fa3799"
+      },
+      "X": 1740,
+      "Y": 1160
+    },
+    {
+      "Kind": "TypeText",
+      "Values": {
+        "Text": "Игрок 2: Вижу. Под ним кто-то рычит.",
+        "CharacterDelayMs": "50",
+        "TargetTitle": "Dialog-${stamp}"
+      },
+      "Id": "8faae618-9d90-4b2a-8b30-bed7f4fa3799",
+      "Links": {
+        "Далее": "4ddd4a88-da48-4b17-8452-161da276c6e2"
+      },
+      "X": 1400,
+      "Y": 1160
+    },
+    {
+      "Kind": "Key",
+      "Values": {
+        "Key": "ENTER"
+      },
+      "Id": "4ddd4a88-da48-4b17-8452-161da276c6e2",
+      "Links": {
+        "Далее": "045fdabd-cd0e-4f37-a072-0cb8fdb408c7"
+      },
+      "X": 1060,
+      "Y": 1160
+    },
+    {
+      "Kind": "Wait",
+      "Values": {
+        "Milliseconds": "650"
+      },
+      "Id": "045fdabd-cd0e-4f37-a072-0cb8fdb408c7",
+      "Links": {
+        "Далее": "ecb69abe-e1b5-4689-8136-2f55f37df6c7"
+      },
+      "X": 720,
+      "Y": 1160
+    },
+    {
+      "Kind": "TypeText",
+      "Values": {
+        "Text": "Игрок 1: Я подниму щит, а ты посвети.",
+        "CharacterDelayMs": "50",
+        "TargetTitle": "Dialog-${stamp}"
+      },
+      "Id": "ecb69abe-e1b5-4689-8136-2f55f37df6c7",
+      "Links": {
+        "Далее": "53b68ef1-ec68-4dc1-ab61-048b45517268"
+      },
+      "X": 380,
+      "Y": 1160
+    },
+    {
+      "Kind": "Key",
+      "Values": {
+        "Key": "ENTER"
+      },
+      "Id": "53b68ef1-ec68-4dc1-ab61-048b45517268",
+      "Links": {
+        "Далее": "56cf4b81-6870-46dc-9d58-ae480d67dc2e"
+      },
+      "X": 40,
+      "Y": 1160
+    },
+    {
+      "Kind": "Wait",
+      "Values": {
+        "Milliseconds": "650"
+      },
+      "Id": "56cf4b81-6870-46dc-9d58-ae480d67dc2e",
+      "Links": {
+        "Далее": "8505ea1d-df11-493f-a017-a677acafcb1e"
+      },
+      "X": 40,
+      "Y": 1520
+    },
+    {
+      "Kind": "TypeText",
+      "Values": {
+        "Text": "Игрок 2: Секунду… Это же маленький дракон!",
+        "CharacterDelayMs": "50",
+        "TargetTitle": "Dialog-${stamp}"
+      },
+      "Id": "8505ea1d-df11-493f-a017-a677acafcb1e",
+      "Links": {
+        "Далее": "aa016cb9-43ca-40b8-8470-6e95f566e1ac"
+      },
+      "X": 380,
+      "Y": 1520
+    },
+    {
+      "Kind": "Key",
+      "Values": {
+        "Key": "ENTER"
+      },
+      "Id": "aa016cb9-43ca-40b8-8470-6e95f566e1ac",
+      "Links": {
+        "Далее": "4f9c82b4-4b72-40d9-8d31-d779d6a32ad5"
+      },
+      "X": 720,
+      "Y": 1520
+    },
+    {
+      "Kind": "Wait",
+      "Values": {
+        "Milliseconds": "650"
+      },
+      "Id": "4f9c82b4-4b72-40d9-8d31-d779d6a32ad5",
+      "Links": {
+        "Далее": "bcb251f8-0aa5-479b-a512-a9ef455eca60"
+      },
+      "X": 1060,
+      "Y": 1520
+    },
+    {
+      "Kind": "TypeText",
+      "Values": {
+        "Text": "Игрок 1: Похоже, он застрял. Подниму бревно.",
+        "CharacterDelayMs": "50",
+        "TargetTitle": "Dialog-${stamp}"
+      },
+      "Id": "bcb251f8-0aa5-479b-a512-a9ef455eca60",
+      "Links": {
+        "Далее": "17477098-2f93-484b-8987-f42c435c6660"
+      },
+      "X": 1400,
+      "Y": 1520
+    },
+    {
+      "Kind": "Key",
+      "Values": {
+        "Key": "ENTER"
+      },
+      "Id": "17477098-2f93-484b-8987-f42c435c6660",
+      "Links": {
+        "Далее": "d754e542-d401-470e-828a-eb752de429d0"
+      },
+      "X": 1740,
+      "Y": 1520
+    },
+    {
+      "Kind": "Wait",
+      "Values": {
+        "Milliseconds": "650"
+      },
+      "Id": "d754e542-d401-470e-828a-eb752de429d0",
+      "Links": {
+        "Далее": "1537d0c0-2c65-4852-96cd-35c0b98b5b51"
+      },
+      "X": 1740,
+      "Y": 1880
+    },
+    {
+      "Kind": "TypeText",
+      "Values": {
+        "Text": "Игрок 2: А я вылечу ему крыло. Готово!",
+        "CharacterDelayMs": "50",
+        "TargetTitle": "Dialog-${stamp}"
+      },
+      "Id": "1537d0c0-2c65-4852-96cd-35c0b98b5b51",
+      "Links": {
+        "Далее": "2975b36a-98a7-4b39-8987-134642fe9c89"
+      },
+      "X": 1400,
+      "Y": 1880
+    },
+    {
+      "Kind": "Key",
+      "Values": {
+        "Key": "ENTER"
+      },
+      "Id": "2975b36a-98a7-4b39-8987-134642fe9c89",
+      "Links": {
+        "Далее": "a0a25c52-fe88-47c4-bb34-727c571a3ef6"
+      },
+      "X": 1060,
+      "Y": 1880
+    },
+    {
+      "Kind": "Wait",
+      "Values": {
+        "Milliseconds": "650"
+      },
+      "Id": "a0a25c52-fe88-47c4-bb34-727c571a3ef6",
+      "Links": {
+        "Далее": "159373be-5dad-44f7-b166-d608b40f2866"
+      },
+      "X": 720,
+      "Y": 1880
+    },
+    {
+      "Kind": "TypeText",
+      "Values": {
+        "Text": "Игрок 1: Смотри, он зовёт нас за собой.",
+        "CharacterDelayMs": "50",
+        "TargetTitle": "Dialog-${stamp}"
+      },
+      "Id": "159373be-5dad-44f7-b166-d608b40f2866",
+      "Links": {
+        "Далее": "920dc973-e483-4b66-84b0-9153b6d28dd2"
+      },
+      "X": 380,
+      "Y": 1880
+    },
+    {
+      "Kind": "Key",
+      "Values": {
+        "Key": "ENTER"
+      },
+      "Id": "920dc973-e483-4b66-84b0-9153b6d28dd2",
+      "Links": {
+        "Далее": "c186017c-a6a6-482c-a936-e658483ace47"
+      },
+      "X": 40,
+      "Y": 1880
+    },
+    {
+      "Kind": "Wait",
+      "Values": {
+        "Milliseconds": "650"
+      },
+      "Id": "c186017c-a6a6-482c-a936-e658483ace47",
+      "Links": {
+        "Далее": "eded91bc-6659-4d19-a554-f7a6593413d5"
+      },
+      "X": 40,
+      "Y": 2240
+    },
+    {
+      "Kind": "TypeText",
+      "Values": {
+        "Text": "Игрок 2: Он нашёл тайный вход в замок!",
+        "CharacterDelayMs": "50",
+        "TargetTitle": "Dialog-${stamp}"
+      },
+      "Id": "eded91bc-6659-4d19-a554-f7a6593413d5",
+      "Links": {
+        "Далее": "29b3a41f-9d55-4add-b470-c65ea4200ad8"
+      },
+      "X": 380,
+      "Y": 2240
+    },
+    {
+      "Kind": "Key",
+      "Values": {
+        "Key": "ENTER"
+      },
+      "Id": "29b3a41f-9d55-4add-b470-c65ea4200ad8",
+      "Links": {
+        "Далее": "8964b4f1-c38b-4d2a-b830-b4331bbc2947"
+      },
+      "X": 720,
+      "Y": 2240
+    },
+    {
+      "Kind": "Wait",
+      "Values": {
+        "Milliseconds": "650"
+      },
+      "Id": "8964b4f1-c38b-4d2a-b830-b4331bbc2947",
+      "Links": {
+        "Далее": "50c72d9d-1669-417d-8f1f-dafe966fb465"
+      },
+      "X": 1060,
+      "Y": 2240
+    },
+    {
+      "Kind": "TypeText",
+      "Values": {
+        "Text": "Игрок 1: Зайдём вместе?",
+        "CharacterDelayMs": "50",
+        "TargetTitle": "Dialog-${stamp}"
+      },
+      "Id": "50c72d9d-1669-417d-8f1f-dafe966fb465",
+      "Links": {
+        "Далее": "cbc4eca5-3af7-45ba-8149-cf8e9b616c3c"
+      },
+      "X": 1400,
+      "Y": 2240
+    },
+    {
+      "Kind": "Key",
+      "Values": {
+        "Key": "ENTER"
+      },
+      "Id": "cbc4eca5-3af7-45ba-8149-cf8e9b616c3c",
+      "Links": {
+        "Далее": "09b97b19-529e-412c-8bb6-de5bbfd10a52"
+      },
+      "X": 1740,
+      "Y": 2240
+    },
+    {
+      "Kind": "Wait",
+      "Values": {
+        "Milliseconds": "650"
+      },
+      "Id": "09b97b19-529e-412c-8bb6-de5bbfd10a52",
+      "Links": {
+        "Далее": "e9f0d0db-f918-46ee-9786-c0de184590d1"
+      },
+      "X": 1740,
+      "Y": 2600
+    },
+    {
+      "Kind": "TypeText",
+      "Values": {
+        "Text": "Игрок 2: Конечно! Теперь нас трое.",
+        "CharacterDelayMs": "50",
+        "TargetTitle": "Dialog-${stamp}"
+      },
+      "Id": "e9f0d0db-f918-46ee-9786-c0de184590d1",
+      "Links": {
+        "Далее": "c2a06e19-5fb9-479e-87e5-28f210275cd5"
+      },
+      "X": 1400,
+      "Y": 2600
+    },
+    {
+      "Id": "c2a06e19-5fb9-479e-87e5-28f210275cd5",
+      "Kind": "Log",
+      "X": 1060,
+      "Y": 2600,
+      "Values": {
+        "Text": "Печать завершена. Сохраните диалог в Блокноте, если хотите оставить его."
+      },
+      "Links": {
+        "Далее": "831a1ccd-9383-4777-bbac-3e93624a50b4"
+      }
+    },
+    {
+      "Id": "831a1ccd-9383-4777-bbac-3e93624a50b4",
+      "Kind": "Stop",
+      "X": 720,
+      "Y": 2600,
+      "Values": {},
+      "Links": {}
+    },
+    {
+      "Kind": "Log",
+      "Values": {
+        "Text": "Имя занято, файл не изменён."
+      },
+      "Id": "7625c7c2-ea72-401d-b7a3-fec142dbfc09",
+      "Links": {
+        "Далее": "831a1ccd-9383-4777-bbac-3e93624a50b4"
+      },
+      "X": 720,
+      "Y": 260
+    },
+    {
+      "Id": "3fdda4b5-067c-46d8-a0be-3ab445287c49",
+      "Kind": "Log",
+      "X": 2080,
+      "Y": 80,
+      "Values": {
+        "Text": "Окно Блокнота не появилось за 15 секунд. Ввод отменён."
+      },
+      "Links": {
+        "Далее": "831a1ccd-9383-4777-bbac-3e93624a50b4"
+      }
+    }
+  ]
+}

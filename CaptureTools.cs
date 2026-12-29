@@ -11,6 +11,8 @@ internal sealed class AppSettings
     public string ScreenshotFolder { get; set; } = "Screenshots";
     public string ScreenshotPrefix { get; set; } = "capture";
     public string ScreenMenuHotkey { get; set; } = "Ctrl+Alt+T";
+    public string CloseAllNotesHotkey { get; set; } = "Ctrl+Alt+*";
+    public string CloseLastNoteHotkey { get; set; } = "Ctrl+Alt+/";
     public string ScreenMenuFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Kliker Blocks", "Тексты");
     public List<ScreenMenuGraph> ScreenMenuGraphs { get; set; } = [];
     public string UiLanguageCode { get; set; } = "en";
@@ -66,10 +68,34 @@ internal static class HotkeyParser
             "SPACE" => 0x20, "ENTER" => 0x0D, "TAB" => 0x09, "ESC" or "ESCAPE" => 0x1B,
             "INSERT" => 0x2D, "DELETE" => 0x2E, "HOME" => 0x24, "END" => 0x23,
             "PAGEUP" => 0x21, "PAGEDOWN" => 0x22, "UP" => 0x26, "DOWN" => 0x28,
+            "*" => 0x6A, "/" => 0xBF,
             "LEFT" => 0x25, "RIGHT" => 0x27,
             _ => throw new ArgumentException($"Неизвестная клавиша: {keyName}")
         };
         return (modifiers | 0x4000u, key); // MOD_NOREPEAT
+    }
+
+    // "*" and "/" are also available on a keyboard without a numeric keypad:
+    // main "*" is Shift+8 and main "/" is VK_OEM_2. Numpad variants are added
+    // automatically so both physical keys close notes.
+    public static IReadOnlyList<(uint Modifiers, uint Key)> ParseAll(string text)
+    {
+        var primary = Parse(text);
+        var parts = text.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var last = parts.Length == 0 ? "" : parts[^1].ToUpperInvariant();
+        var result = new List<(uint Modifiers, uint Key)> { primary };
+        var baseModifiers = primary.Modifiers & ~0x4000u;
+        if (last == "*")
+        {
+            var alternate = (baseModifiers | 0x0004u | 0x4000u, (uint)0x38);
+            if (!result.Contains(alternate)) result.Add(alternate);
+        }
+        else if (last == "/")
+        {
+            var alternate = (baseModifiers | 0x4000u, (uint)0x6F);
+            if (!result.Contains(alternate)) result.Add(alternate);
+        }
+        return result;
     }
 }
 
@@ -79,6 +105,8 @@ internal sealed class HotkeySettingsForm : Form
     private readonly TextBox _screenshot = new() { Width = 320 };
     private readonly TextBox _folder = new() { Width = 320 };
     private readonly TextBox _prefix = new() { Width = 320 };
+    private readonly TextBox _closeAllNotes = new() { Width = 320 };
+    private readonly TextBox _closeLastNote = new() { Width = 320 };
     public AppSettings Settings { get; }
 
     public HotkeySettingsForm(AppSettings settings)
@@ -90,6 +118,8 @@ internal sealed class HotkeySettingsForm : Form
             ScreenshotFolder = settings.ScreenshotFolder,
             ScreenshotPrefix = settings.ScreenshotPrefix,
             ScreenMenuHotkey = settings.ScreenMenuHotkey,
+            CloseAllNotesHotkey = settings.CloseAllNotesHotkey,
+            CloseLastNoteHotkey = settings.CloseLastNoteHotkey,
             ScreenMenuFolder = settings.ScreenMenuFolder,
             ScreenMenuGraphs = settings.ScreenMenuGraphs,
             UiLanguageCode = settings.UiLanguageCode,
@@ -105,7 +135,7 @@ internal sealed class HotkeySettingsForm : Form
         };
         Text = "Горячие клавиши и снимки";
         Width = 450;
-        Height = 340;
+        Height = 445;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -116,6 +146,8 @@ internal sealed class HotkeySettingsForm : Form
         AddField(panel, "Снимок области (например F9, Ctrl+Alt+P)", _screenshot, settings.ScreenshotHotkey);
         AddField(panel, "Папка снимков (абсолютная или от проекта)", _folder, settings.ScreenshotFolder);
         AddField(panel, "Автоматический префикс имени", _prefix, settings.ScreenshotPrefix);
+        AddField(panel, "Закрыть все заметки (например Ctrl+Alt+*)", _closeAllNotes, settings.CloseAllNotesHotkey);
+        AddField(panel, "Закрыть последнюю заметку (например Ctrl+Alt+/)", _closeLastNote, settings.CloseLastNoteHotkey);
         var save = new Button { Text = "Сохранить", Width = 130, Height = 34, Margin = new Padding(0, 12, 0, 0) };
         save.Click += (_, _) => SaveValues();
         panel.Controls.Add(save);
@@ -134,13 +166,20 @@ internal sealed class HotkeySettingsForm : Form
         {
             var coordinate = HotkeyParser.Parse(_coordinates.Text);
             var screenshot = HotkeyParser.Parse(_screenshot.Text);
+            var closeAll = HotkeyParser.Parse(_closeAllNotes.Text);
+            var closeLast = HotkeyParser.Parse(_closeLastNote.Text);
             if (coordinate == screenshot) throw new ArgumentException("Для координат и снимков нужны разные горячие клавиши.");
+            if (closeAll == closeLast || closeAll == coordinate || closeAll == screenshot ||
+                closeLast == coordinate || closeLast == screenshot)
+                throw new ArgumentException("Для закрытия заметок нужны отдельные свободные горячие клавиши.");
             if (string.IsNullOrWhiteSpace(_folder.Text)) throw new ArgumentException("Укажите папку снимков.");
             if (string.IsNullOrWhiteSpace(_prefix.Text)) throw new ArgumentException("Укажите префикс имени.");
             Settings.CoordinateHotkey = _coordinates.Text.Trim();
             Settings.ScreenshotHotkey = _screenshot.Text.Trim();
             Settings.ScreenshotFolder = _folder.Text.Trim();
             Settings.ScreenshotPrefix = _prefix.Text.Trim();
+            Settings.CloseAllNotesHotkey = _closeAllNotes.Text.Trim();
+            Settings.CloseLastNoteHotkey = _closeLastNote.Text.Trim();
             DialogResult = DialogResult.OK;
         }
         catch (Exception error) { MessageBox.Show(this, error.Message, "Проверьте настройки"); }

@@ -8,8 +8,11 @@ internal sealed record SpeechVoice(string Name, string Language);
 
 internal static class WindowsSpeech
 {
-    public static IReadOnlyList<SpeechVoice> InstalledVoices() => WinSynth.AllVoices
-        .Select(voice => new SpeechVoice(voice.DisplayName, voice.Language)).ToArray();
+    public static IReadOnlyList<SpeechVoice> InstalledVoices()
+    {
+        try { return WinSynth.AllVoices.Select(voice => new SpeechVoice(voice.DisplayName, voice.Language)).ToArray(); }
+        catch (System.Runtime.InteropServices.COMException) { return []; }
+    }
 
     private static string RequiredLanguage(string text)
     {

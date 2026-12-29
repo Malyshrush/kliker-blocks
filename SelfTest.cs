@@ -42,6 +42,237 @@ internal static class SelfTest
         }
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
     }
+    private static void TestSkyNotes()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "kliker-skynotes-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var notePath = Path.Combine(folder, "sky.klnote");
+        var legacyPath = Path.Combine(folder, "legacy.klnote");
+        try
+        {
+            using (var note = new ScreenNoteForm("Hello SkyNotes"))
+            {
+                Assert(note.ClickThroughOverlay,
+                    "SkyNotes new notes enable click-through by default so desktop icons stay usable");
+                note.SetPlacement(120, 130, 620, 430);
+                note.SetContents("Заменить", "Red Consolas", "Не менять", "", "#FF0000", "Consolas", 18);
+                var editor = note.Controls.OfType<SplitContainer>().Single().Panel1.Controls.OfType<RichTextBox>().Single();
+                editor.Select(0, 3);
+                Assert(editor.SelectionColor.ToArgb() == Color.Red.ToArgb() &&
+                    editor.SelectionFont?.Name == "Consolas" && Math.Abs((editor.SelectionFont?.SizeInPoints ?? 0) - 18) < .01,
+                    "SkyNotes applies text color, font family and size to block-created text");
+                note.SetInkTool(NoteInkTool.Pen);
+                note.InkPointerDown(new PointF(10, 10), new Size(100, 100));
+                note.InkPointerMove(new PointF(50, 30), new Size(100, 100));
+                note.InkPointerMove(new PointF(90, 80), new Size(100, 100));
+                note.InkPointerUp();
+                Assert(note.StrokeCount == 1 && note.CanUndoInk && note.StrokesSnapshot[0].Points.Count == 6,
+                    "SkyNotes pen records a freehand stroke in normalized content coordinates");
+                note.SetInkTool(NoteInkTool.Eraser);
+                note.InkPointerDown(new PointF(50, 30), new Size(100, 100));
+                note.InkPointerUp();
+                Assert(note.StrokeCount == 0 && note.CanUndoInk,
+                    "SkyNotes eraser removes the whole touched stroke and can be undone");
+                note.UndoInk();
+                Assert(note.StrokeCount == 1 && note.CanRedoInk, "SkyNotes undoes an eraser action");
+                note.ApplyAppearance(75, 40, 25, 2, "#112233", "#445566", NoteRenderer.BehindLayer, "Да",
+                    "#00AA55", 6, 70, 18, 4, 0, 30);
+                Assert(note.WindowOpacityPercent == 75 && note.BackgroundOpacityPercent == 40 &&
+                    note.BorderOpacityPercent == 25 && note.BorderWidth == 2 &&
+                    note.EdgeTransparencyPercent == 70 &&
+                    note.CornerTopLeft == 18 && note.CornerTopRight == 4 &&
+                    note.CornerBottomRight == 0 && note.CornerBottomLeft == 30 &&
+                    note.LayerMode == NoteRenderer.BehindLayer && note.ClickThroughOverlay &&
+                    note.PenColor.ToArgb() == Color.FromArgb(0, 170, 85).ToArgb() && note.PenWidth == 6 &&
+                    !note.TopMost,
+                    "SkyNotes stores opacity, border, layer, click-through and pen appearance");
+                var model = (NoteRenderModel?)typeof(ScreenNoteForm)
+                    .GetMethod("CreateRenderModel", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(note, null);
+                Assert(model is not null &&
+                    model.TextRuns.Any(run => run.Text.Contains("Red") && run.FontFamily == "Consolas" &&
+                        Math.Abs(run.FontSize - 18) < .01f && run.Color == "#FF0000") &&
+                    model.Strokes.Count == 1 && model.BackgroundOpacityPercent == 40 &&
+                    model.BorderWidth == 2 && model.EdgeTransparencyPercent == 70 &&
+                    model.CornerRadiusTopLeft == 18 && model.CornerRadiusTopRight == 4 &&
+                    model.CornerRadiusBottomRight == 0 && model.CornerRadiusBottomLeft == 30,
+                    "SkyNotes render model keeps formatted runs, ink and appearance");
+                using (var bitmap = NoteRenderer.Render(model!, new Size(320, 200)))
+                {
+                    Assert(bitmap.Width == 320 && bitmap.Height == 200 && bitmap.GetPixel(0, 0).A == 0,
+                        "SkyNotes transparent renderer leaves rounded corners clear");
+                    var inside = false;
+                    for (var y = 10; y < bitmap.Height - 10 && !inside; y += 7)
+                        for (var x = 10; x < bitmap.Width - 10; x += 7)
+                            if (bitmap.GetPixel(x, y).A > 0) { inside = true; break; }
+                    Assert(inside, "SkyNotes renderer draws the transparent background and content");
+                }
+                var edgeModel = new NoteRenderModel
+                {
+                    TextVisible = false, BackgroundOpacityPercent = 100, BorderWidth = 2,
+                    BorderOpacityPercent = 100, EdgeTransparencyPercent = 100
+                };
+                using (var edgeBitmap = NoteRenderer.Render(edgeModel, new Size(120, 80)))
+                {
+                    Assert(edgeBitmap.GetPixel(0, 40).A == 0 && edgeBitmap.GetPixel(60, 40).A > 200,
+                        "SkyNotes edge transparency hides the outer rim and border while keeping the interior");
+                }
+                var cornerModel = new NoteRenderModel
+                {
+                    TextVisible = false, BackgroundOpacityPercent = 100, BorderWidth = 0,
+                    EdgeTransparencyPercent = 0, CornerRadiusTopLeft = 40, CornerRadiusTopRight = 0,
+                    CornerRadiusBottomRight = 0, CornerRadiusBottomLeft = 0
+                };
+                using (var cornerBitmap = NoteRenderer.Render(cornerModel, new Size(100, 100)))
+                {
+                    Assert(cornerBitmap.GetPixel(1, 1).A == 0 && cornerBitmap.GetPixel(98, 1).A > 200 &&
+                        cornerBitmap.GetPixel(98, 98).A > 200 && cornerBitmap.GetPixel(1, 98).A > 200,
+                        "SkyNotes rounds each corner independently while other corners stay square");
+                }
+                using (var source = new Bitmap(30, 20))
+                {
+                    using (var graphics = Graphics.FromImage(source)) graphics.Clear(Color.RoyalBlue);
+                    var imageModel = new NoteRenderModel
+                    {
+                        Image = source, ImageVisible = true, TextVisible = false,
+                        BackgroundOpacityPercent = 0, BorderWidth = 0, PreserveImageAspect = false
+                    };
+                    using var rendered = NoteRenderer.Render(imageModel, new Size(100, 60));
+                    var center = rendered.GetPixel(50, 30);
+                    Assert(center.A > 200 && center.B > 150 && center.R < 120,
+                        "SkyNotes transparent renderer draws an image object over a clear background");
+                }
+                note.SaveTo(notePath);
+                Assert(!note.HasUnsavedChanges() && note.SavedPath == Path.GetFullPath(notePath),
+                    "SkyNotes saved file is clean and has an absolute path");
+            }
+            using (var loaded = ScreenNoteForm.LoadFrom(notePath))
+            {
+                Assert(loaded.StrokeCount == 1 && loaded.WindowOpacityPercent == 75 &&
+                    loaded.BackgroundOpacityPercent == 40 && loaded.BorderOpacityPercent == 25 &&
+                    loaded.BorderWidth == 2 && loaded.EdgeTransparencyPercent == 70 &&
+                    loaded.CornerTopLeft == 18 && loaded.CornerTopRight == 4 &&
+                    loaded.CornerBottomRight == 0 && loaded.CornerBottomLeft == 30 &&
+                    loaded.LayerMode == NoteRenderer.BehindLayer &&
+                    loaded.ClickThroughOverlay && loaded.PenWidth == 6 && loaded.PenColor.ToArgb() == Color.FromArgb(0, 170, 85).ToArgb() &&
+                    !loaded.HasUnsavedChanges(),
+                    "SkyNotes ink and appearance survive saving and reopening");
+                var editor = loaded.Controls.OfType<SplitContainer>().Single().Panel1.Controls.OfType<RichTextBox>().Single();
+                editor.Select(0, 3);
+                Assert(editor.SelectionColor.ToArgb() == Color.Red.ToArgb() && editor.SelectionFont?.Name == "Consolas",
+                    "SkyNotes rich text formatting survives saving and reopening");
+            }
+            var request = new NoteRequest("Изменить файл", "", notePath, "Добавить", " +", "Не менять", "",
+                null, null, null, null, 88, 0, 10, 0, NoteRenderer.FrontLayer, "Не менять", "Нет",
+                "#123456", 8, "#00FF00", "Arial", 11, "Да", "Нет", 60, 18, 4, 0, 30);
+            request = request with { BackgroundColor = "#102030", BorderColor = "#5588AA", SplitPercent = 65,
+                ImageZoomPercent = 125, ImageOffsetX = -20, ImageOffsetY = 15, PreserveImageAspect = "Да",
+                Bold = "Да", Italic = "Да", Underline = "Да", Strikeout = "Да" };
+            ScreenNoteManager.Execute(request);
+            using (var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(notePath)))
+            {
+                var data = saved.RootElement;
+                Assert(data.GetProperty("BackgroundColor").GetString() == "#102030" &&
+                    data.GetProperty("BorderColor").GetString() == "#5588AA" &&
+                    data.GetProperty("SplitRatio").GetDouble() == .65 &&
+                    data.GetProperty("ImageZoom").GetDouble() == 1.25 &&
+                    data.GetProperty("ImageOffsetX").GetInt32() == -20 &&
+                    data.GetProperty("ImageOffsetY").GetInt32() == 15 &&
+                    data.GetProperty("PreserveImageAspect").GetBoolean(), "SkyNotes graph appearance round trip");
+            }
+            Assert(ScreenNoteManager.Execute(request with { Action = "Прочитать файл" }) == "Red Consolas +",
+                "SkyNotes block edits and reads a saved note without opening its window");
+            using (var loaded = ScreenNoteForm.LoadFrom(notePath))
+            {
+                Assert(loaded.StrokeCount == 0 && loaded.WindowOpacityPercent == 88 &&
+                    loaded.BackgroundOpacityPercent == 0 && loaded.BorderOpacityPercent == 10 &&
+                    loaded.BorderWidth == 0 && loaded.EdgeTransparencyPercent == 60 &&
+                    loaded.CornerTopLeft == 18 && loaded.CornerTopRight == 4 &&
+                    loaded.CornerBottomRight == 0 && loaded.CornerBottomLeft == 30 &&
+                    loaded.LayerMode == NoteRenderer.FrontLayer &&
+                    !loaded.ClickThroughOverlay && loaded.PenWidth == 8 &&
+                    loaded.PenColor.ToArgb() == Color.FromArgb(0x12, 0x34, 0x56).ToArgb(),
+                    "SkyNotes block applies appearance, pen and ink actions to a saved note");
+                var editor = loaded.Controls.OfType<SplitContainer>().Single().Panel1.Controls.OfType<RichTextBox>().Single();
+                editor.Select(editor.TextLength - 2, 2);
+                Assert(editor.SelectionColor.ToArgb() == Color.Lime.ToArgb() &&
+                    editor.SelectionFont?.Name == "Arial" && Math.Abs((editor.SelectionFont?.SizeInPoints ?? 0) - 11) < .01,
+                    "SkyNotes block styles only newly appended text with its color, font and size");
+            }
+            File.WriteAllText(legacyPath, JsonSerializer.Serialize(new
+            {
+                Text = "Old note", TextVisible = true, ImageVisible = true, Width = 400, Height = 300,
+                X = 50, Y = 60
+            }));
+            using (var legacy = ScreenNoteForm.LoadFrom(legacyPath))
+            {
+                Assert(legacy.GetNoteText() == "Old note" && legacy.WindowOpacityPercent == 100 &&
+                    legacy.StrokeCount == 0 && legacy.LayerMode == NoteRenderer.FrontLayer && legacy.TopMost &&
+                    legacy.PenWidth == NoteRenderer.DefaultPenWidth && legacy.BorderWidth == 1 &&
+                    legacy.EdgeTransparencyPercent == 0 && legacy.CornerTopLeft == NoteRenderer.DefaultCornerRadius &&
+                    legacy.CornerTopRight == NoteRenderer.DefaultCornerRadius &&
+                    legacy.CornerBottomRight == NoteRenderer.DefaultCornerRadius &&
+                    legacy.CornerBottomLeft == NoteRenderer.DefaultCornerRadius,
+                    "SkyNotes opens a legacy .klnote file with default transparent-layer settings");
+            }
+            using (var auto = new ScreenNoteForm("Auto", "", folder))
+            {
+                var firstAutoPath = auto.AutoSavePath();
+                Assert(Path.GetDirectoryName(firstAutoPath) == Path.GetFullPath(folder) &&
+                    System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(firstAutoPath),
+                        @"^SkyNotes_\d{8}_\d{4}_1\.klnote$") &&
+                    !File.Exists(firstAutoPath),
+                    "SkyNotes autosave starts with SkyNotes_date_time_1.klnote in its notes folder");
+                File.WriteAllText(firstAutoPath, "{}");
+                var secondAutoPath = auto.AutoSavePath();
+                Assert(secondAutoPath != firstAutoPath && secondAutoPath.EndsWith("_2.klnote", StringComparison.Ordinal),
+                    "SkyNotes autosave increments the sequence number for each new file");
+                File.WriteAllText(secondAutoPath, "{}");
+                Assert(auto.AutoSavePath().EndsWith("_3.klnote", StringComparison.Ordinal),
+                    "SkyNotes autosave numbers further files _1, _2, _3 and so on");
+            }
+            var defaults = new AppSettings();
+            Assert(defaults.CloseAllNotesHotkey == "Ctrl+Alt+*" &&
+                defaults.CloseLastNoteHotkey == "Ctrl+Alt+/" &&
+                HotkeyParser.Parse(defaults.CloseAllNotesHotkey).Key == 0x6A &&
+                HotkeyParser.Parse(defaults.CloseLastNoteHotkey).Key == 0xBF &&
+                HotkeyParser.ParseAll(defaults.CloseAllNotesHotkey).Count == 2 &&
+                HotkeyParser.ParseAll(defaults.CloseLastNoteHotkey).Count == 2,
+                "note hotkeys default to Ctrl+Alt+* and Ctrl+Alt+/ and cover keyboard and numpad variants");
+            using (var previewNote = new ScreenNoteForm("Preview"))
+            using (var appearance = new NoteAppearanceForm(previewNote))
+            {
+                var preview = (PictureBox)typeof(NoteAppearanceForm)
+                    .GetField("_preview", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(appearance)!;
+                var corner = (NumericUpDown)typeof(NoteAppearanceForm)
+                    .GetField("_cornerTopLeft", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(appearance)!;
+                var firstPreview = preview.Image;
+                Assert(firstPreview is not null, "SkyNotes appearance dialog renders a live preview");
+                corner.Value = 120;
+                Assert(preview.Image is not null && !ReferenceEquals(preview.Image, firstPreview),
+                    "SkyNotes preview refreshes when a corner radius changes");
+            }
+            var previousLanguage = UiLanguage.Code;
+            try
+            {
+                foreach (var language in new[] { "ru", "en" })
+                {
+                    UiLanguage.Configure(language);
+                    using var menu = new ScreenTextMenuForm("Sample", folder, [],
+                        (_, _, _, _) => Task.CompletedTask, (_, _) => Task.FromResult<string?>(null));
+                    var buttons = menu.Controls.OfType<FlowLayoutPanel>().Single()
+                        .Controls.OfType<FlowLayoutPanel>().SelectMany(panel => panel.Controls.OfType<Button>()).ToArray();
+                    var expected = language == "ru" ? "Создать SkyNotes" : "Create SkyNotes";
+                    Assert(buttons.Any(button => button.Text == expected),
+                        "screen menu offers creating a new SkyNotes note in " + language);
+                }
+            }
+            finally { UiLanguage.Configure(previousLanguage); }
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        }
+    }
     public static void AuditLocalization()
     {
         var terms = BlockCatalog.All.SelectMany(spec => new[] { spec.Title, spec.Hint }
@@ -59,13 +290,22 @@ internal static class SelfTest
         UiLanguage.Configure("ru");
     }
 
+    public static void RunSkyNotesSmoke()
+    {
+        UiLanguage.Configure("ru");
+        TestSkyNotes();
+        Console.WriteLine("SkyNotes tests passed.");
+    }
+
     public static void Run()
     {
         UiLanguage.Configure("ru");
         TestUpdateRetry().GetAwaiter().GetResult();
         AiGraphSmoke.Run();
+        TestSkyNotes();
         TextFileEditingSmoke.Run();
         ScreenshotEditorSmoke.Run();
+        AutomationSmoke.Run();
         MainWindowLayoutSmoke.Run();
         var assemblyVersion = Assembly.GetExecutingAssembly().GetName().Version!;
         var expectedTitle = AppIdentity.TitleFor(assemblyVersion);
@@ -360,7 +600,8 @@ internal static class SelfTest
         }
         TestMouseMappings();
         TestDialogWindowOptions();
-        TestScreenMenuCapture();
+        if (Environment.GetEnvironmentVariable("KLIKER_SKIP_SCREEN_CAPTURE_TEST") != "1")
+            TestScreenMenuCapture();
         TestGraphLibrary();
         TestBlockPropertyTools();
         TestSupportLinks();
@@ -3740,7 +3981,7 @@ internal static class SelfTest
             "Размер и заголовок блока",
             "Демонстрация Что я умею", "Окна и точность демонстрации",
             "Текстовый код Kliker Blocks", "Переменные и массивы", "Журнал и запись в файл",
-            "Снимки и образы", "Запись макросов", "Слежение за курсором",
+            "Снимки и образы", "Запись макросов", "SkyNotes — прозрачные заметки", "Слежение за курсором",
             "Индикатор сценария", "Профили и назначения мыши", "Перевод текста и языковые модели",
             "Установка модели Argos", "Возможности компьютера и голоса", "Коды клавиш VK (1–255)" })
         {

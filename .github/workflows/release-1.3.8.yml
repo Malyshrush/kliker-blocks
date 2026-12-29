@@ -1,0 +1,58 @@
+name: Build and publish Kliker Blocks 1.3.8
+on:
+  push:
+    branches: [release/1.3.8]
+permissions:
+  contents: write
+concurrency: release-1-3-8
+jobs:
+  release:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build and test Windows applications
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = 'publish-v138'
+          New-Item $out -ItemType Directory -Force | Out-Null
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw "Inno Setup 6 not found" }
+          foreach ($arch in 'x64','x86') {
+            $dir = "installer-payload-v138-candidate-$arch"
+            dotnet publish 'KLIKER Blocks.csproj' -c Release -r "win-$arch" --self-contained true -p:DebugType=None -p:DebugSymbols=false -o $dir
+            if ($LASTEXITCODE) { throw 'Publish failed' }
+            $files = Get-ChildItem $dir -File -Recurse
+            if ($files.Name -match '(^ai-settings|^computer-capabilities|^appsettings|^\.env|\.(log|bak|tmp|cs|ps1)$)') { throw 'Unexpected release files' }
+            $exe = (Resolve-Path "$dir/Kliker.Blocks.exe").Path
+            foreach ($test in '--local-ai-smoke','--ai-window-smoke','--graph-file-smoke','--skynotes-smoke') {
+              $p = Start-Process -FilePath $exe -ArgumentList $test -Wait -PassThru -WindowStyle Hidden
+              if ($p.ExitCode) { throw "$test failed on $arch ($($p.ExitCode))" }
+            }
+            if ((Get-ChildItem $dir -Recurse -File).Count -ne $files.Count) { throw 'Test modified payload' }
+            & $iscc "/DBuildArch=$arch" Installer/KlikerBlocks.iss
+            if ($LASTEXITCODE) { throw 'Installer failed' }
+            $zip = "$out/KlikerBlocks-Portable-1.3.8-$arch.zip"
+            [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $dir).Path, (Join-Path $PWD $zip))
+            $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
+            try { if (!$archive.GetEntry('Kliker.Blocks.exe')) { throw 'Invalid ZIP' } } finally { $archive.Dispose() }
+          }
+          Copy-Item GraphLibrary.zip "$out/KlikerBlocks-Graphs-1.3.8-ru.zip"
+          Copy-Item GraphLibrary.en.zip "$out/KlikerBlocks-Graphs-1.3.8-en.zip"
+          Copy-Item RELEASE_NOTES_1.3.8.md $out
+          Copy-Item screenshots/*.png $out
+          Get-FileHash "$out/*" -Algorithm SHA256 | ForEach-Object { $_.Hash + '  ' + (Split-Path $_.Path -Leaf) } | Set-Content "$out/SHA256SUMS.txt"
+      - name: Publish verified Windows release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $assets = (Get-ChildItem publish-v138 -File).FullName
+          gh release create v1.3.8 --target "$env:GITHUB_SHA" --title "Kliker Blocks 1.3.8" --notes-file RELEASE_NOTES_1.3.8.md --latest @assets
+          if ($LASTEXITCODE) { throw 'GitHub release failed' }

@@ -2,6 +2,10 @@ namespace KlikerBlocks;
 
 internal static class Program
 {
+    internal static string? ProjectPathFromArguments(string[] args) =>
+        args.Length == 1 && !args[0].StartsWith("--", StringComparison.Ordinal) &&
+        Path.GetExtension(args[0]).Equals(".klb", StringComparison.OrdinalIgnoreCase) ? args[0] : null;
+
     internal static string? NotePathFromArguments(string[] args) =>
         args.Length == 1 && Path.GetExtension(args[0]).Equals(".klnote", StringComparison.OrdinalIgnoreCase) ? args[0] : null;
 
@@ -14,9 +18,63 @@ internal static class Program
             Console.Write(AiGraphGenerator.SystemPrompt);
             return;
         }
+        if (args.SequenceEqual(new[] { "--graph-file-smoke" }))
+        {
+            ApplicationConfiguration.Initialize();
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            try { MainWindowLayoutSmoke.GraphFiles(); }
+            catch (Exception error) { Console.Error.WriteLine(error); Environment.ExitCode = 1; }
+            return;
+        }
+        if (args.SequenceEqual(new[] { "--ai-window-smoke" }))
+        {
+            ApplicationConfiguration.Initialize();
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            try { AiGraphSmoke.TestModelWindow(); }
+            catch (Exception error) { Console.Error.WriteLine(error); Environment.ExitCode = 1; }
+            return;
+        }
+        if (args.Length is 1 or 2 && args[0] == "--local-ai-smoke")
+        {
+            UiLanguage.Configure("ru");
+            try
+            {
+                AiGraphSmoke.TestPaths();
+                AiGraphSmoke.TestLinks().GetAwaiter().GetResult();
+                AiGraphSmoke.TestWindowReadiness();
+                AiGraphSmoke.TestRoutes().GetAwaiter().GetResult();
+                if (args.Length == 2)
+                {
+                    using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+                    var (installed, _) = AiGraphGenerator.DiscoverModels(cancel.Token).GetAwaiter().GetResult();
+                    foreach (var model in installed) Console.WriteLine(model);
+                    AiGraphGenerator.PreloadAsync(args[1], cancel.Token).GetAwaiter().GetResult();
+                    Console.WriteLine("Preload passed.");
+                    var result = AiGraphGenerator.GeneratePreferredAsync(args[1], null,
+                        "Подожди 500 миллисекунд и запиши в журнал Done.", null, cancel.Token, _ => { }).GetAwaiter().GetResult();
+                    Console.WriteLine($"Validated graph from {result.Provider}, {result.Code.Length} characters.");
+                }
+            }
+            catch (Exception error) { Console.Error.WriteLine(error); Environment.ExitCode = 1; }
+            return;
+        }
+        if (args.Contains("--capture-window-smoke"))
+        {
+            ApplicationConfiguration.Initialize();
+            UiLanguage.Configure("ru");
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            try { ScreenshotEditorSmoke.RunWindowCapture(); }
+            catch (Exception error) { Console.Error.WriteLine(error); Environment.ExitCode = 1; }
+            return;
+        }
         if (args.Contains("--journal-ui-smoke"))
         {
             SelfTest.RunJournalUiSmoke();
+            return;
+        }
+        if (args.Contains("--skynotes-smoke"))
+        {
+            SelfTest.RunSkyNotesSmoke();
             return;
         }
         if (args.Contains("--logic-example-smoke"))
@@ -137,6 +195,7 @@ internal static class Program
                 "Демонстрация Что я умею", "Окна и точность демонстрации", "Визуальные блоки и связи",
                 "Текстовый код Kliker Blocks", "Переменные и массивы", "Журнал и запись в файл",
                 "Снимки и образы", "Запись макросов", "Слежение за курсором",
+                "SkyNotes — прозрачные заметки",
                 "Индикатор сценария", "Профили и назначения мыши", "Перевод текста и языковые модели",
                 "Установка модели Argos", "Возможности компьютера и голоса", "Коды клавиш VK (1–255)" };
             var export = new
@@ -252,7 +311,8 @@ internal static class Program
                 ComputerCapabilities.Initialize();
                 capabilitiesInitialized = true;
             }
-            using var form = new MainForm(session, launch: launch);
+            var openPath = launchHandled ? null : ProjectPathFromArguments(args);
+            using var form = new MainForm(session, launch: launch, openPath: openPath);
             Application.Run(form);
             launchHandled = true;
             session = form.PendingLanguageSession;
