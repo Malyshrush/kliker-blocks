@@ -1,24 +1,26 @@
 # Kliker Blocks
 
-Локальный кандидат 1.3.8 — захват экрана, данные, циклы и события Windows.
+[Что нового в 1.3.8 / Release notes](RELEASE_NOTES_1.3.8.md)
 
-Local candidate 1.3.8 — screen capture, data, loops and Windows events.
+SkyNotes, полный справочник для локального ИИ, открытие графов из Проводника и посимвольный ввод.
+
+SkyNotes, the full local AI block reference, opening graphs from Explorer and paced typing.
 
 **Документы проекта:** [все выпущенные возможности](FEATURES.md) · [реестр ошибок и регрессий](BUG_REGISTRY.md) · [правила сопровождения](AGENTS.md).
 
-В локальном кандидате PreviewSkyNotes заметки получили карандаш, ластик, выбор цвета и толщины, шрифт, размер, начертание и цвет текста. Кнопка SkyNotes показывает содержимое прозрачным слоем с настраиваемыми фоном, рамкой, прозрачностью краёв, независимыми радиусами четырёх углов, живым предпросмотром в окне оформления, слоем и сквозными щелчками, которые у новых заметок включены сразу и пропускают ввод сквозь залитый фон к значкам рабочего стола, оставляя кнопки ✎ и ✕ доступными при наведении; глобальные Ctrl+Alt+* и Ctrl+Alt+/ закрывают все заметки или последнюю открытую, сочетания меняются в настройках горячих клавиш; карандаш и ластик работают поверх текста. Кнопка 🖥 обводит значки рабочего стола, пересекающие область заметки. В экранном меню есть кнопка «Создать SkyNotes», которая сразу открывает такую разметку из текущего текста и снимка; кнопка ✕ в правом верхнем углу разметки (появляется при наведении) закрывает SkyNotes с автосохранением как SkyNotes_29122026_1921_1.klnote (дата ДДММГГГГ, время ЧЧММ; далее _2, _3 ...). Подробности и ограничения — в справке и `RELEASE_NOTES_1.3.8.md`.
+В версии 1.3.8 заметки получили карандаш, ластик, выбор цвета и толщины, шрифт, размер, начертание и цвет текста. Кнопка SkyNotes показывает содержимое прозрачным слоем с настраиваемыми фоном, рамкой, прозрачностью краёв, независимыми радиусами четырёх углов, живым предпросмотром в окне оформления, слоем и сквозными щелчками, которые у новых заметок включены сразу и пропускают ввод сквозь залитый фон к значкам рабочего стола, оставляя кнопки ✎ и ✕ доступными при наведении; глобальные Ctrl+Alt+* и Ctrl+Alt+/ закрывают все заметки или последнюю открытую, сочетания меняются в настройках горячих клавиш; карандаш и ластик работают поверх текста. Кнопка 🖥 обводит значки рабочего стола, пересекающие область заметки. В экранном меню есть кнопка «Создать SkyNotes», которая сразу открывает такую разметку из текущего текста и снимка; кнопка ✕ в правом верхнем углу разметки (появляется при наведении) закрывает SkyNotes с автосохранением как SkyNotes_29122026_1921_1.klnote (дата ДДММГГГГ, время ЧЧММ; далее _2, _3 ...). Подробности и ограничения — в справке и `RELEASE_NOTES_1.3.8.md`.
 
 
 
-Выпуск 1.3.7 опубликован.
+Выпуск 1.3.8 опубликован.
 
-Release 1.3.7 is published.
+Release 1.3.8 is published.
 
-**Сайт:** https://malyshrush.github.io/kliker-blocks-site/ · **Скачать выпуск:** https://github.com/Malyshrush/kliker-blocks/releases/tag/v1.3.7 · **Вопросы и графы:** https://github.com/Malyshrush/kliker-blocks-site/discussions
+**Сайт:** https://malyshrush.github.io/kliker-blocks-site/ · **Скачать выпуск:** https://github.com/Malyshrush/kliker-blocks/releases/tag/v1.3.8 · **Вопросы и графы:** https://github.com/Malyshrush/kliker-blocks-site/discussions
 
-Выпуск 1.3.7 — редактор снимков с компоновкой областей.
+Выпуск 1.3.8 — заметки SkyNotes и локальные модели.
 
-Текущий выпуск: **1.3.7**.
+Текущий выпуск: **1.3.8**.
 
 Для Windows доступны x64 и x86 установщики и переносимые сборки.
 
@@ -28,11 +30,11 @@ Release 1.3.7 is published.
 
 ![Добровольная поддержка проекта](screenshots/support-ru.png)
 
-Kliker Blocks 1.3.7 — публичная бета визуального редактора сценариев для Windows. При первом запуске, до редактора и демонстрации, выберите английский или русский язык. Выбор сохраняется; сменить язык позже можно в меню «Настройки → Языки».
+Kliker Blocks 1.3.8 — публичная бета визуального редактора сценариев для Windows. При первом запуске, до редактора и демонстрации, выберите английский или русский язык. Выбор сохраняется; сменить язык позже можно в меню «Настройки → Языки».
 
 ## Установка
 
-В папке выпуска есть установщики `KlikerBlocks-Setup-1.3.7-x64.exe` и `KlikerBlocks-Setup-1.3.7-x86.exe`, а также переносимые ZIP-сборки для обеих архитектур. На 64-разрядной Windows выбирайте x64, на 32-разрядной — x86. Установщик сам выбирает английский или русский язык интерфейса по языку Windows. Можно выбрать папку, значок на рабочем столе, автозапуск и запуск после установки.
+В папке выпуска есть установщики `KlikerBlocks-Setup-1.3.8-x64.exe` и `KlikerBlocks-Setup-1.3.8-x86.exe`, а также переносимые ZIP-сборки для обеих архитектур. На 64-разрядной Windows выбирайте x64, на 32-разрядной — x86. Установщик сам выбирает английский или русский язык интерфейса по языку Windows. Можно выбрать папку, значок на рабочем столе, автозапуск и запуск после установки.
 
 В меню «Сценарий → Автозапуск и расписание сценариев» можно выбрать граф для запуска при входе в Windows и задержку 0–3600 секунд. Расписания Windows запускают сохранённые графы один раз или ежедневно с точностью до секунды, каждый в отдельном экземпляре программы. Для работы пользователь должен войти в Windows. «Справка → Проверить обновления» находит более новый выпуск на GitHub, скачивает установщик для текущей архитектуры, проверяет SHA-256 и создаёт резервную копию открытого графа перед установкой. Новые графы сохраняются в «Документы\Kliker Blocks»; старые .klb и настройки не входят в установочный пакет. «Файл → Проверить совместимость графа» проверяет .klb без его изменения. При наведении на тонкую связь появляется маркер; область её клика увеличена.
 
@@ -103,15 +105,15 @@ Kliker Blocks 1.3.7 — публичная бета визуального ре�
 
 ## English
 
-Kliker Blocks 1.3.7 is a public beta visual scenario editor for Windows. Connect blocks for logic, input, desktop control, files, screenshots, speech and logging, or edit the same graph as code. The interface and built-in Help are available in English and Russian. Each block has a copyable example graph.
+Kliker Blocks 1.3.8 is a public beta visual scenario editor for Windows. Connect blocks for logic, input, desktop control, files, screenshots, speech and logging, or edit the same graph as code. The interface and built-in Help are available in English and Russian. Each block has a copyable example graph.
 
-Release 1.3.7 — screenshot editor with custom layouts.
+Release 1.3.8 — SkyNotes and local models.
 
-Current release: **1.3.7**.
+Current release: **1.3.8**.
 
 Windows x64 and x86 installers and portable builds are available.
 
-Download the [latest installer or portable build](https://github.com/Malyshrush/kliker-blocks/releases/tag/v1.3.7). Read the [website and searchable block catalog](https://malyshrush.github.io/kliker-blocks-site/), or join the [community discussions](https://github.com/Malyshrush/kliker-blocks-site/discussions) for help, bug reports, ideas and shared graphs.
+Download the [latest installer or portable build](https://github.com/Malyshrush/kliker-blocks/releases/tag/v1.3.8). Read the [website and searchable block catalog](https://malyshrush.github.io/kliker-blocks-site/), or join the [community discussions](https://github.com/Malyshrush/kliker-blocks-site/discussions) for help, bug reports, ideas and shared graphs.
 
 The release folder contains separate x64 and x86 installers and self-contained portable ZIPs. Choose x64 for 64-bit Windows and x86 for 32-bit Windows. Both installers offer a destination folder, desktop shortcut, autostart and launch-after-install options.
 
