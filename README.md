@@ -1,8 +1,12 @@
 # Kliker Blocks
 
-[Что нового в 1.3.7 / Release notes](RELEASE_NOTES_1.3.7.md)
+Локальный кандидат 1.3.8 — захват экрана, данные, циклы и события Windows.
+
+Local candidate 1.3.8 — screen capture, data, loops and Windows events.
 
 **Документы проекта:** [все выпущенные возможности](FEATURES.md) · [реестр ошибок и регрессий](BUG_REGISTRY.md) · [правила сопровождения](AGENTS.md).
+
+В локальном кандидате PreviewSkyNotes заметки получили карандаш, ластик, выбор цвета и толщины, шрифт, размер, начертание и цвет текста. Кнопка SkyNotes показывает содержимое прозрачным слоем с настраиваемыми фоном, рамкой, прозрачностью краёв, независимыми радиусами четырёх углов, живым предпросмотром в окне оформления, слоем и сквозными щелчками, которые у новых заметок включены сразу и пропускают ввод сквозь залитый фон к значкам рабочего стола, оставляя кнопки ✎ и ✕ доступными при наведении; глобальные Ctrl+Alt+* и Ctrl+Alt+/ закрывают все заметки или последнюю открытую, сочетания меняются в настройках горячих клавиш; карандаш и ластик работают поверх текста. Кнопка 🖥 обводит значки рабочего стола, пересекающие область заметки. В экранном меню есть кнопка «Создать SkyNotes», которая сразу открывает такую разметку из текущего текста и снимка; кнопка ✕ в правом верхнем углу разметки (появляется при наведении) закрывает SkyNotes с автосохранением как SkyNotes_29122026_1921_1.klnote (дата ДДММГГГГ, время ЧЧММ; далее _2, _3 ...). Подробности и ограничения — в справке и `RELEASE_NOTES_1.3.8.md`.
 
 
 
@@ -12,7 +16,7 @@ Release 1.3.7 is published.
 
 **Сайт:** https://malyshrush.github.io/kliker-blocks-site/ · **Скачать выпуск:** https://github.com/Malyshrush/kliker-blocks/releases/tag/v1.3.7 · **Вопросы и графы:** https://github.com/Malyshrush/kliker-blocks-site/discussions
 
-Выпуск 1.3.7: объединяйте несколько областей в один снимок, совмещайте края и меняйте разметку до сохранения.
+Выпуск 1.3.7 — редактор снимков с компоновкой областей.
 
 Текущий выпуск: **1.3.7**.
 
@@ -101,7 +105,7 @@ Kliker Blocks 1.3.7 — публичная бета визуального ре�
 
 Kliker Blocks 1.3.7 is a public beta visual scenario editor for Windows. Connect blocks for logic, input, desktop control, files, screenshots, speech and logging, or edit the same graph as code. The interface and built-in Help are available in English and Russian. Each block has a copyable example graph.
 
-Release 1.3.7: combine screen areas, snap edges and edit annotations before saving.
+Release 1.3.7 — screenshot editor with custom layouts.
 
 Current release: **1.3.7**.
 
@@ -129,7 +133,6 @@ Version 1.2.4 adds graph undo and redo, a block that waits for text found by loc
 Release 1.2.9 adds a screenshot editor with resizable selection, shapes, point-based lines, inline text and PNG saving.
 
 Version **1.2.7** adds selectable journal text, path and variable pickers in block properties, and improved block captions.
-
 
 
 

@@ -1,0 +1,63 @@
+{
+  "Version": 1,
+  "ScriptName": "SkyNotes",
+  "RunMode": "Один проход",
+  "Nodes": [
+    {
+      "Kind": "Start",
+      "Id": "0776a3c7-8100-44f9-bae0-35ee3c2a61c4",
+      "X": 40,
+      "Y": 80,
+      "Values": {},
+      "Links": {
+        "Далее": "b5b63afd-6aae-4268-bfc7-6c4f1ebf3732"
+      }
+    },
+    {
+      "Kind": "Note",
+      "Id": "b5b63afd-6aae-4268-bfc7-6c4f1ebf3732",
+      "X": 285,
+      "Y": 80,
+      "Values": {
+        "Action": "Создать",
+        "Id": "sky_reminder",
+        "TextMode": "Заменить",
+        "Text": "План на сегодня\n\nПроверить отчёт\nОтправить макет\nВстреча в 16:00",
+        "FontFamily": "Segoe UI",
+        "FontSize": "18",
+        "TextColor": "#FFFFFF",
+        "Bold": "Да",
+        "BackgroundColor": "#172E4D",
+        "BorderColor": "#84CBFF",
+        "BorderWidth": "3",
+        "BorderOpacity": "100",
+        "BackgroundOpacity": "90",
+        "WindowOpacity": "100",
+        "LayerMode": "Перед объектами",
+        "OverlayMode": "Разметка",
+        "ClickThrough": "Да",
+        "Width": "480",
+        "Height": "320",
+        "CornerTopLeft": "24",
+        "CornerTopRight": "24",
+        "CornerBottomLeft": "24",
+        "CornerBottomRight": "24",
+        "Result": "note_id",
+        "ImageMode": "Не менять",
+        "ClearInk": "Нет",
+        "MarkIcons": "Нет"
+      },
+      "Links": {
+        "Далее": "b0a80466-01c8-4c80-8b26-fbcf4edccc8c"
+      }
+    },
+    {
+      "Kind": "Stop",
+      "Id": "b0a80466-01c8-4c80-8b26-fbcf4edccc8c",
+      "X": 530,
+      "Y": 80,
+      "Values": {},
+      "Links": {}
+    }
+  ]
+}
