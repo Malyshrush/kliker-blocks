@@ -18,6 +18,12 @@
 - «Ввести текст» поддерживает задержку между символами и проверку заголовка окна. В Examples есть пример поочерёдной печати диалога в Блокноте.
 - Добавлены новые блоки для работы с данными, файлами и системой.
 
+### Примеры
+
+`Examples/SkyNotes.klb` показывает карточку с прозрачным фоном и сквозными щелчками. Вернуться к редактированию можно кнопкой карандаша. `Examples/Notepad_live_typing.klb` демонстрирует ввод по символам.
+
+Для локальной генерации выбирайте модель с достаточным контекстом. Для Ollama приложение запрашивает окно на 65 536 токенов. Объём памяти и доступный контекст зависят от модели и компьютера.
+
 ## English
 
 SkyNotes adds transparent desktop annotations, separately styled corners, configurable colors, text styles, image layout and click-through. The AI editor supports Ollama and Strata Desktop, editable instructions and the complete block reference. Long local tasks stay local. Open or drop .klb files without running them, review code before applying it and control typing speed per character.
